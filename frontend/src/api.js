@@ -13,7 +13,7 @@ export function apiUrl(path, origin = import.meta.env?.VITE_API_ORIGIN || '') {
 async function readJson(response) {
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new ApiError(body.error || `Events API returned ${response.status}`, response.status, body.code)
+    throw new ApiError(body.error || `API returned ${response.status}`, response.status, body.code)
   }
   return body
 }
@@ -23,7 +23,7 @@ async function getJson(path) {
     return await readJson(await fetch(apiUrl(path), { credentials: 'include' }))
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error('Could not reach the events API. Check your connection and backend configuration.')
+      throw new Error('Could not reach the API. Check your connection and backend configuration.')
     }
     throw error
   }
@@ -150,3 +150,15 @@ export function logoutAccount() {
 }
 
 export const fetchStats = () => getJson('/api/stats')
+
+let clubsRequest
+
+export function fetchClubDirectory() {
+  if (!clubsRequest) {
+    clubsRequest = getJson('/api/clubs').catch((error) => {
+      clubsRequest = undefined
+      throw error
+    })
+  }
+  return clubsRequest
+}

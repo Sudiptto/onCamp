@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { apiUrl, fetchClubOptions, fetchEvents } from './api.js'
+import { apiUrl, fetchClubDirectory, fetchClubOptions, fetchEvents } from './api.js'
 
 test('API URLs support a configured origin while preserving relative local requests', () => {
   assert.equal(apiUrl('/api/events', ''), '/api/events')
@@ -45,4 +45,22 @@ test('club option errors are surfaced', async (t) => {
     ? { ok: false, status: 500, json: async () => ({ error: 'Archive unavailable' }) }
     : { ok: true, json: async () => ({ events: [] }) }
   await assert.rejects(fetchClubOptions({ includeArchive: true }), /Archive unavailable/)
+})
+
+test('club directory retries errors and shares a successful request', async (t) => {
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = originalFetch })
+  let calls = 0
+  globalThis.fetch = async (path) => {
+    assert.equal(path, '/api/clubs')
+    calls += 1
+    if (calls === 1) return { ok: false, status: 500, json: async () => ({ error: 'Unavailable' }) }
+    return { ok: true, json: async () => ({ clubs: [{ id: 1, name: 'Art Club' }] }) }
+  }
+  await assert.rejects(fetchClubDirectory(), /Unavailable/)
+  const [first, second] = await Promise.all([fetchClubDirectory(), fetchClubDirectory()])
+  assert.deepEqual(first, { clubs: [{ id: 1, name: 'Art Club' }] })
+  assert.deepEqual(second, first)
+  await fetchClubDirectory()
+  assert.equal(calls, 2)
 })

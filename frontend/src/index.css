@@ -619,6 +619,20 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.site-stats li.site-stats-action { padding: 0; }
+.site-stats-action button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.site-stats-action button:focus-visible { outline: 3px solid #fffaf2; outline-offset: 3px; }
 
 /* ===== Revamp: tabs, quick filters, event tiles, event sheet ===== */
 
@@ -822,6 +836,24 @@ h1 {
 
 .club-handle,
 .club-count { color: var(--muted); font-size: 0.85rem; }
+
+.directory-link { height: 100%; text-decoration: none; }
+.directory-link:hover { border-color: var(--purple); }
+.directory-link:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.directory-link-label { color: var(--purple); font-size: 0.85rem; text-decoration: underline; }
+.directory-back {
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--purple);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--purple);
+  font-weight: 700;
+  cursor: pointer;
+}
+.directory-back:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.directory-error { color: var(--ink); }
 
 .sheet-backdrop { position: fixed; inset: 0; z-index: 15; display: flex; align-items: flex-end; justify-content: center; background: rgba(16, 10, 24, 0.55); }
 

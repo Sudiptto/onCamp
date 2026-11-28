@@ -5,8 +5,9 @@ from flask import current_app, jsonify
 from sqlalchemy import func
 
 from app.api import api_bp
+from app.api.clubs import hunter_clubs
 from app.extensions import db
-from app.models import Club, Event, User
+from app.models import Event, User
 from app.services.event_archive import campus_now
 
 # How long to reuse the numbers so page views don't hit the database every time.
@@ -56,7 +57,7 @@ def _build_stats():
     return {
         # Only a rounded milestone. Never the real count, never any user info.
         "users_milestone": user_milestone(_unique_people()),
-        "clubs": db.session.query(Club).filter(Club.is_active.is_(True)).count(),
+        "clubs": hunter_clubs().count(),
         "upcoming_events": upcoming,
     }
 

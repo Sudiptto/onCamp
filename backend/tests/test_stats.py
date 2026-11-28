@@ -5,7 +5,7 @@ import pytest
 
 from app.api import stats
 from app.extensions import db
-from app.models import Club, Event, User
+from app.models import Club, College, Event, User
 from app.services.event_archive import campus_now
 
 
@@ -113,6 +113,7 @@ def test_query_parameters_cannot_change_the_numbers(client):
 
 def test_counts_active_clubs_and_upcoming_events_only(client):
     db.session.add_all([
+        College(id=1, key="hunter", name="Hunter College", seed_account="hunterusg"),
         Club(college_id=1, name="Active", instagram_handle="active", is_active=True),
         Club(college_id=1, name="Inactive", instagram_handle="inactive", is_active=False),
     ])

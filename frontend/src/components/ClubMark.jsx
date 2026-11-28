@@ -12,7 +12,7 @@ function initials(name) {
 export default function ClubMark({ name, src }) {
   const [failed, setFailed] = useState(false)
   if (failed || !src) {
-    return <span className="avatar fallback">{initials(name)}</span>
+    return <span className="avatar fallback" aria-hidden="true">{initials(name)}</span>
   }
   return (
     <img

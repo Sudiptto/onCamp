@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchClubOptions, fetchEvents, fetchStats } from './api'
 import AccountMenu from './components/auth/AccountMenu'
 import AuthForm from './components/auth/AuthForm'
+import ClubDirectory from './components/ClubDirectory'
 import ClubMark from './components/ClubMark'
 import ClubsView from './components/ClubsView'
 import EventDetail from './components/EventDetail'
@@ -97,6 +98,8 @@ export default function App() {
   const today = toISODate(now)
 
   const [tab, setTab] = useState('home')
+  const previousTab = useRef('home')
+  const clubsCount = useRef(null)
   const [quick, setQuick] = useState('all')
   const [detail, setDetail] = useState(null)
   const [mode, setMode] = useState('upcoming')
@@ -287,6 +290,16 @@ export default function App() {
     setTab('home')
   }
 
+  function openDirectory() {
+    if (tab !== 'directory') previousTab.current = tab
+    setTab('directory')
+  }
+
+  function closeDirectory() {
+    setTab(previousTab.current)
+    clubsCount.current?.focus()
+  }
+
   function shiftMonth(offset) {
     const next = new Date(cursor.year, cursor.month + offset, 1)
     setCursor({ year: next.getFullYear(), month: next.getMonth() })
@@ -315,7 +328,7 @@ export default function App() {
       ? 'No free food in this view.'
       : 'No events in this view.'
 
-  const showFilters = tab !== 'clubs'
+  const showFilters = tab !== 'clubs' && tab !== 'directory'
 
   return (
     <div className="page">
@@ -324,9 +337,13 @@ export default function App() {
           <p className="eyebrow">Hunter College</p>
           <h1>onCamp</h1>
           <p className="lede"><strong>Where campus happens.</strong><span>Every club event, in one place.</span></p>
-          {stats?.clubs > 0 && (
+          {stats && (
             <ul className="site-stats" aria-label="onCamp at a glance">
-              <li><strong>{stats.clubs}</strong> clubs</li>
+              <li className="site-stats-action">
+                <button ref={clubsCount} type="button" onClick={openDirectory}>
+                  <strong>{stats.clubs}</strong> clubs
+                </button>
+              </li>
               <li><strong>{stats.upcoming_events}</strong> upcoming events</li>
               {stats.users_milestone && (
                 <li><strong>{formatCount(stats.users_milestone)}</strong> people signed in</li>
@@ -404,14 +421,14 @@ export default function App() {
           </button>
         )}
 
-        {tab !== 'clubs' && (
+        {showFilters && (
           <p className="status-line">
             {loading && 'Loading events…'}
             {!loading && error && error}
             {!loading && !error && `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${viewLabel}${!savedOnly && foodCount && !foodOnly ? ` · ${foodCount} with free food` : ''}${user && savedEvents.length && !savedOnly ? ` · ${savedEvents.length} saved` : ''}`}
           </p>
         )}
-        {clubsError && <p className="status-line" role="alert">{clubsError}</p>}
+        {tab !== 'directory' && clubsError && <p className="status-line" role="alert">{clubsError}</p>}
 
         {tab === 'home' && (
           <>
@@ -444,6 +461,7 @@ export default function App() {
         )}
 
         {tab === 'clubs' && <ClubsView clubs={clubRows} onPick={pickClub} />}
+        {tab === 'directory' && <ClubDirectory onBack={closeDirectory} />}
 
         {tab === 'calendar' && (
           <div className="layout">
