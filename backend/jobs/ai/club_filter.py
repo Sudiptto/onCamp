@@ -17,6 +17,8 @@ from openai import (
     RateLimitError,
 )
 
+from jobs.ai.campus_prefilter import split_other_colleges
+
 
 REQUIRED_FIELDS = ("username", "user_id", "full_name")
 DEFAULT_BATCH_SIZE = 40
@@ -308,6 +310,8 @@ def run_filter(
         raise ValueError("The original following file must contain a JSON array")
 
     candidates = build_candidates(original_accounts)
+    # no point paying the AI to look at John Jay accounts
+    candidates, other_college_accounts = split_other_colleges(candidates)
     model = get_model()
     prompt_version = get_prompt_version(load_prompt(prompt_path))
     if model in LEGACY_MODELS:
@@ -381,6 +385,8 @@ def run_filter(
         "original_count": len(original_accounts),
         "ai_club_count": len(ai_clubs),
         "filtered_count": len(filtered_accounts),
+        "other_college_count": len(other_college_accounts),
+        "other_college": other_college_accounts,
         "skipped_count": len(skipped),
         "skipped": skipped,
         "classified_count": len(to_classify),
