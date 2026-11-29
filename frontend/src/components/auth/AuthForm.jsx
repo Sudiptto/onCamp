@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useMockApi } from '../../api'
 import { useAuth } from '../../context/AuthContext'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
@@ -24,7 +25,7 @@ export default function AuthForm({ onClose, message = '' }) {
   const { signInWithGoogle } = useAuth()
   const buttonRef = useRef(null)
   const [error, setError] = useState(
-    GOOGLE_CLIENT_ID ? '' : 'Google sign-in is not set up yet. Add VITE_GOOGLE_CLIENT_ID to frontend/.env.',
+    GOOGLE_CLIENT_ID || useMockApi ? '' : 'Google sign-in is not set up yet. Add VITE_GOOGLE_CLIENT_ID to frontend/.env.',
   )
   const [busy, setBusy] = useState(false)
 
@@ -51,7 +52,7 @@ export default function AuthForm({ onClose, message = '' }) {
   }, [onClose])
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return undefined
+    if (useMockApi || !GOOGLE_CLIENT_ID) return undefined
     let cancelled = false
     loadGoogleScript()
       .then(() => {
@@ -84,6 +85,11 @@ export default function AuthForm({ onClose, message = '' }) {
         <h2 id="auth-title">Sign in</h2>
         <p className="auth-intro">{message || 'See every upcoming event, save your favorites, and add them to your calendar.'}</p>
         <div className="auth-google" ref={buttonRef} aria-busy={busy} />
+        {useMockApi && (
+          <button type="button" className="account-button" disabled={busy} onClick={() => handleCredential.current({ credential: 'local-preview' })}>
+            Sign in for local preview
+          </button>
+        )}
         {busy && <p className="auth-status">Signing you in...</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
       </section>

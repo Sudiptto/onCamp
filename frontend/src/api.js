@@ -10,6 +10,16 @@ export function apiUrl(path, origin = import.meta.env?.VITE_API_ORIGIN || '') {
   return `${origin.replace(/\/+$/, '')}${path}`
 }
 
+export const useMockApi = typeof import.meta.env !== 'undefined' && import.meta.env.DEV && import.meta.env.MODE !== 'api'
+
+async function request(path, options) {
+  if (useMockApi) {
+    const { mockRequest } = await import('./mockRoutes.js')
+    return mockRequest(path, options)
+  }
+  return fetch(apiUrl(path), options)
+}
+
 async function readJson(response) {
   const body = await response.json().catch(() => ({}))
   if (!response.ok) {
@@ -20,7 +30,7 @@ async function readJson(response) {
 
 async function getJson(path) {
   try {
-    return await readJson(await fetch(apiUrl(path), { credentials: 'include' }))
+    return await readJson(await request(path, { credentials: 'include' }))
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error('Could not reach the API. Check your connection and backend configuration.')
@@ -67,7 +77,7 @@ let csrfToken = ''
 async function authRequest(path, options = {}) {
   let response
   try {
-    response = await fetch(apiUrl(path), {
+    response = await request(path, {
       ...options,
       credentials: 'include',
       headers: {

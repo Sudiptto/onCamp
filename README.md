@@ -29,6 +29,29 @@ onCamp/
 
 ## Setup
 
+### Frontend-only UI development
+
+For UI work, no backend, Python, database, environment file, or Google account
+is needed. See the short [UI development guide](frontend/README.md):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Development uses the routes in
+[`frontend/src/mockRoutes.js`](frontend/src/mockRoutes.js) and a snapshot of
+public Hunter club and calendar fields from the local development database
+(November 29, 2026). No user accounts or saved-event data are included. Events
+keep their original dates, so the calendar will become empty as they pass;
+Instagram profile image URLs may also expire. The sign-in button creates a
+local preview session, not a Google account; that session and saved events stay
+in the browser's local storage and do not affect real data.
+
+To develop against the real backend instead, follow the full setup below and
+run `npm run dev:api` in `frontend`. Production builds always use the real API.
+
 ### Prerequisites
 
 - Python 3.11+
@@ -65,6 +88,7 @@ npm install
 npm run dev
 ```
 
+Use `npm run dev:api` instead of `npm run dev` when connecting to Flask.
 Vite runs at `http://localhost:5173`.
 
 The calendar reads events from the backend database through the `/api` proxy.
