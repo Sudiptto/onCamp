@@ -61,6 +61,7 @@ def run_full_pipeline(
         allow_empty=allow_empty,
         batch_size=batch_size,
         cache_path=output_dir / DEFAULT_CACHE_NAME if use_cache else None,
+        college_name=discovery_result["college_name"],
     )
 
     return {

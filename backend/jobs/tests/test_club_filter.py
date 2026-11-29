@@ -137,3 +137,11 @@ def test_classify_all_bisects_and_skips_the_flagged_account(monkeypatch):
 
     assert {club["username"] for club in ai_clubs} == {"a", "b"}
     assert skipped == [{"user_id": "2", "username": "flagged"}]
+
+
+def test_prompt_is_filled_in_per_college(tmp_path):
+    rendered = club_filter.render_prompt(PROMPT_PATH, "Baruch College", tmp_path)
+    text = rendered.read_text(encoding="utf-8")
+    assert "{college_name}" not in text
+    assert "only for Baruch College" in text
+    assert "Hunter" not in text
