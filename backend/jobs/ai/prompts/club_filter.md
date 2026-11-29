@@ -35,6 +35,8 @@ Do not include:
 - broad external organizations with no credible college connection
 - generic college-wide pages that are not a group, program, service, or community relevant to students
 
+This run is only for {college_name}. Include only groups connected to {college_name}. If a name is ambiguous but could plausibly be a {college_name} group, include it with lower confidence. Leave out groups that clearly belong to a different school; they get classified in a run for that school.
+
 Use the account name and username together. Do not require the literal word "club". Names can be ambiguous, so use conservative judgment. For borderline cases, include the account only when the name provides a credible college or student-group signal and lower the confidence.
 
 Preserve the exact `user_id`, `username`, and `full_name` values from the input. Set `is_club` to true for every returned item. Confidence must be a number from 0 to 1. Keep each reason under 20 words.

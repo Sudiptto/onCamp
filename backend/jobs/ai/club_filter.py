@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -295,7 +296,7 @@ def filter_original_accounts(
     return [account for account in original_accounts if str(account.get("user_id")) in selected_ids]
 
 
-def run_filter(
+def _run_filter(
     input_path: Path,
     filtered_output_path: Path,
     prompt_path: Path,
@@ -387,3 +388,35 @@ def run_filter(
         "cached_count": len(candidates) - len(to_classify),
         "filtered_output": str(filtered_output_path),
     }
+
+
+DEFAULT_COLLEGE_NAME = "Hunter College"
+
+
+def render_prompt(prompt_path: Path, college_name: str, out_dir: Path) -> Path:
+    text = load_prompt(prompt_path).replace("{college_name}", college_name)
+    rendered = out_dir / prompt_path.name
+    rendered.write_text(text, encoding="utf-8")
+    return rendered
+
+
+def run_filter(
+    input_path: Path,
+    filtered_output_path: Path,
+    prompt_path: Path,
+    allow_empty: bool = False,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    cache_path: Path | None = None,
+    college_name: str = DEFAULT_COLLEGE_NAME,
+) -> dict[str, Any]:
+    # prompt gets the college name filled in, so the cache is per college too
+    with tempfile.TemporaryDirectory(prefix="oncamp-prompt-") as temp_dir:
+        rendered = render_prompt(prompt_path, college_name, Path(temp_dir))
+        return _run_filter(
+            input_path=input_path,
+            filtered_output_path=filtered_output_path,
+            prompt_path=rendered,
+            allow_empty=allow_empty,
+            batch_size=batch_size,
+            cache_path=cache_path,
+        )
