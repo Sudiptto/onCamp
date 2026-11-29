@@ -195,3 +195,10 @@ def test_event_responses_vary_by_cookie(client):
     response = client.get("/api/events")
     assert "Cookie" in response.headers["Vary"]
     assert "private" in response.headers["Cache-Control"]
+
+
+def test_inactive_clubs_events_are_hidden(client, events):
+    db.session.get(Club, events["dance"]).is_active = False
+    db.session.commit()
+    body = client.get("/api/events").get_json()
+    assert [event["event_id"] for event in body["events"]] == ["post:ongoing", "post:one"]

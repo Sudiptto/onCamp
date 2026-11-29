@@ -42,7 +42,9 @@ def get_calendar_events(range_key="all", club_id=None, include_past=False, now=N
     start_of_today = datetime.combine(today, time.min)
 
     def query_events(model):
-        query = model.query.join(Club, model.club_id == Club.id).filter(model.start_time.isnot(None))
+        query = model.query.join(Club, model.club_id == Club.id).filter(
+            model.start_time.isnot(None), Club.is_active.is_(True)
+        )
         if club_id is not None:
             query = query.filter(model.club_id == club_id)
         if include_past:
