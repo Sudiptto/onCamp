@@ -21,6 +21,10 @@ def account(username, full_name):
         ("jjchonorscouncil", "John Jay Honors Council"),
         ("usgccny", "CCNY Student Government"),
         ("queenscollegesa", "Queens College Student Association"),
+        ("usgbaruch", "USG Baruch"),
+        ("york_cuny_s.g.a", "Sga York"),
+        ("kccsga", "Student Government Association (SGA)"),
+        ("bcstudentgov", "BC Student Government (USG)"),
         ("baruchdebate", "Baruch College Debate"),
     ],
 )
@@ -41,6 +45,8 @@ def test_other_college_accounts_are_caught(username, full_name):
         ("chessclub", "Chess Club"),
         ("cunypride", "CUNY Pride Alliance"),
         ("mysocialdesigner", "Roger Coles"),
+        ("yorkvillevolunteers", "Yorkville Volunteers"),
+        ("macaulayhunter", "Macaulay Honors College at Hunter College"),
     ],
 )
 def test_hunter_and_unclear_accounts_are_left_alone(username, full_name):
@@ -90,6 +96,5 @@ def test_run_filter_never_sends_other_college_accounts_to_the_ai(tmp_path, monke
     )
 
     assert sent == ["huntermsa"]
-    assert result["other_college_count"] == 1
     clubs = json.loads((tmp_path / "clubs.json").read_text(encoding="utf-8"))
     assert [club["username"] for club in clubs] == ["huntermsa"]

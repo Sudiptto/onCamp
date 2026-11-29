@@ -18,11 +18,12 @@ OTHER_COLLEGES: dict[str, tuple[str, ...]] = {
     "john_jay": (r"john\s*jay", r"^jjc"),
     "ccny": (r"ccny", r"city\s*college"),
     "queens": (r"queens\s*college",),
-    "baruch": (r"baruch\s*college",),
-    "brooklyn": (r"brooklyn\s*college",),
+    "baruch": (r"baruch",),
+    # bcstudentgov is Brooklyn College, handle only says BC
+    "brooklyn": (r"brooklyn\s*college", r"^bcstudentgov"),
     "lehman": (r"lehman\s*college",),
-    # lookbehinds so "New York College ..." doesn't count as York
-    "york": (r"(?<!new)(?<!new )york\s*college",),
+    # york on its own is fine as long as it isn't "New York" (or Yorkville, we're in it)
+    "york": (r"(?<!new)(?<!new )york(?!ville)",),
     "csi": (r"college\s*of\s*staten\s*island", r"staten\s*island"),
     "city_tech": (r"city\s*tech", r"college\s*of\s*technology"),
     "medgar_evers": (r"medgar\s*evers",),
@@ -31,7 +32,7 @@ OTHER_COLLEGES: dict[str, tuple[str, ...]] = {
     "bronx_cc": (r"bronx\s*community",),
     "hostos": (r"hostos",),
     "laguardia": (r"la\s*guardia",),
-    "kingsborough": (r"kingsborough",),
+    "kingsborough": (r"kingsborough", r"kcc"),
     "queensborough": (r"queensborough",),
     "guttman": (r"guttman",),
     "grad_center": (r"graduate\s*center",),
