@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../context/AuthContext'
+import useDialogFocus from '../../useDialogFocus'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
@@ -22,6 +23,7 @@ function loadGoogleScript() {
 
 export default function AuthForm({ onClose, message = '' }) {
   const { signInWithGoogle } = useAuth()
+  const dialogRef = useDialogFocus()
   const buttonRef = useRef(null)
   const [error, setError] = useState(
     GOOGLE_CLIENT_ID ? '' : 'Google sign-in is not set up yet. Add VITE_GOOGLE_CLIENT_ID to frontend/.env.',
@@ -78,7 +80,7 @@ export default function AuthForm({ onClose, message = '' }) {
     <div className="auth-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose()
     }}>
-      <section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <section ref={dialogRef} tabIndex={-1} className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="auth-close" aria-label="Close sign-in" onClick={onClose}>×</button>
         <p className="eyebrow">You&apos;re one tap away</p>
         <h2 id="auth-title">Sign in</h2>

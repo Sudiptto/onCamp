@@ -1,35 +1,36 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
 import { downloadIcs, googleCalendarUrl } from '../calendar'
 import { formatLongDate, formatTimeRange } from '../dates'
 import { hasClockTime, instagramHandle } from '../filters.js'
+import useDialogFocus from '../useDialogFocus'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
 
 // bottom sheet on phones, centered card on desktop. Escape or tapping outside closes it
 export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onOpen }) {
-  const closeRef = useRef(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  const dialogRef = useDialogFocus()
 
   useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (key) => key.key === 'Escape' && onCloseRef.current()
-    document.addEventListener('keydown', onKey)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previousOverflow
     }
   }, [])
+
+  useEffect(() => {
+    const onKey = (key) => key.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const handle = instagramHandle(event.club_link)
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(click) => click.stopPropagation()}>
-        <button ref={closeRef} type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
+      <section ref={dialogRef} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(click) => click.stopPropagation()}>
+        <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
 
         <div className="sheet-club">
           <ClubMark name={event.club_name} src={event.club_pfp} />
