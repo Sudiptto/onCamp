@@ -585,6 +585,7 @@ h1 {
   opacity: .65;
 }
 .auth-google { display: flex; justify-content: center; min-height: 44px; margin: 1.2rem 0 .4rem; }
+.auth-google svg { width: 18px; height: 18px; flex: none; }
 .auth-status { margin: .6rem 0 0; text-align: center; color: #555d6a; font-size: .9rem; }
 .unlock-banner { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid var(--gold); border-radius: .6rem; background: var(--paper); color: var(--ink); }
 .unlock-banner button { border: 0; border-radius: 999px; padding: .5rem .95rem; background: var(--purple); color: #fff; cursor: pointer; font: inherit; font-weight: 600; }
@@ -724,6 +725,16 @@ h1 {
 .section-head h2 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 1.5rem; }
 
 .section-head span { color: var(--purple); font-size: 0.9rem; font-weight: 700; }
+
+.saved-panel { margin: 0 0 20px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.saved-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.saved-panel-head h2 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 1.35rem; }
+.saved-panel-head p, .saved-panel-empty { margin: 4px 0 0; color: var(--muted); }
+.saved-panel-all { padding: .5rem .85rem; border: 1px solid var(--purple); border-radius: 999px; background: #fff; color: var(--purple); font-weight: 700; cursor: pointer; }
+.saved-panel-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.saved-panel-event { display: grid; gap: 4px; width: 100%; height: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.saved-panel-event span { color: var(--muted); font-size: .9rem; }
+.saved-panel-all:focus-visible, .saved-panel-event:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 .home-day h3 { margin: 16px 0 8px; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; }
 

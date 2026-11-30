@@ -10,6 +10,7 @@ import EventDetail from './components/EventDetail'
 import FoodView from './components/FoodView'
 import HomeView from './components/HomeView'
 import QuickFilters from './components/QuickFilters'
+import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcs, googleCalendarUrl } from './calendar'
 import { useAuth } from './context/AuthContext'
@@ -117,6 +118,8 @@ export default function App() {
   })
   const [selected, setSelected] = useState(today)
   const [savedEvents, setSavedEvents] = useState([])
+  const [savedLoading, setSavedLoading] = useState(false)
+  const [savedLoadError, setSavedLoadError] = useState(false)
   const [savedOnly, setSavedOnly] = useState(false)
   const [saveError, setSaveError] = useState('')
   const savedOnlyRef = useRef(false)
@@ -140,6 +143,8 @@ export default function App() {
     if (authLoading || user) return
     setSavedOnly(false)
     setSavedEvents([])
+    setSavedLoading(false)
+    setSavedLoadError(false)
     setSaveError('')
     if (mode === 'archive') setMode('upcoming')
   }, [authLoading, user, mode])
@@ -147,12 +152,20 @@ export default function App() {
   useEffect(() => {
     if (!user) return undefined
     let cancelled = false
+    setSavedLoading(true)
+    setSavedLoadError(false)
     listSaved()
       .then((events) => {
         if (!cancelled) setSavedEvents(events)
       })
       .catch((err) => {
-        if (!cancelled) setSaveError(err.message)
+        if (!cancelled) {
+          setSavedLoadError(true)
+          setSaveError(err.message)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSavedLoading(false)
       })
     return () => {
       cancelled = true
@@ -265,6 +278,14 @@ export default function App() {
     if (visible.length) focusDate(closestDate(visible, today))
   }
 
+  function showAllSaved() {
+    setQuick('all')
+    setClubId('')
+    setMode('upcoming')
+    setSavedOnly(true)
+    if (savedEvents.length) focusDate(closestDate(savedEvents, today))
+  }
+
   async function onToggleSave(event) {
     if (!user) {
       openSignIn('Sign in with Google to save this event.')
@@ -274,6 +295,7 @@ export default function App() {
     setSaveError('')
     try {
       setSavedEvents(await toggleSaved(event, savedIds.has(event.event_id)))
+      setSavedLoadError(false)
     } catch (err) {
       setSaveError(err.message)
     }
@@ -422,11 +444,17 @@ export default function App() {
           </button>
         )}
 
+        {showFilters && savedOnly && (
+          <button type="button" className="saved-panel-all" onClick={() => setSavedOnly(false)}>
+            Back to all events
+          </button>
+        )}
+
         {showFilters && (
           <p className="status-line">
             {loading && 'Loading events…'}
             {!loading && error && error}
-            {!loading && !error && `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${viewLabel}${!savedOnly && foodCount && !foodOnly ? ` · ${foodCount} with free food` : ''}${user && savedEvents.length && !savedOnly ? ` · ${savedEvents.length} saved` : ''}`}
+            {!loading && !error && `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${viewLabel}${!savedOnly && foodCount && !foodOnly ? ` · ${foodCount} with free food` : ''}`}
           </p>
         )}
         {tab !== 'directory' && clubsError && <p className="status-line" role="alert">{clubsError}</p>}
@@ -435,6 +463,15 @@ export default function App() {
           <>
             {unlockBanner}
             {saveError && <p className="empty" role="alert">{saveError}</p>}
+            {user && !savedOnly && (
+              <SavedEventsPanel
+                events={savedEvents}
+                loading={savedLoading}
+                error={savedLoadError}
+                onOpen={setDetail}
+                onViewAll={showAllSaved}
+              />
+            )}
             {!loading && !error && sortedEvents.length === 0 && <p className="empty">{emptyText}</p>}
             <HomeView
               events={sortedEvents}
