@@ -68,6 +68,8 @@ npm run dev
 Vite runs at `http://localhost:5173`.
 
 The calendar reads events from the backend database through the `/api` proxy.
+The public calendar also shows recorded events from the previous seven days;
+the longer archive requires sign-in.
 The club count opens a directory of active Hunter clubs. `GET /api/clubs`
 returns their names, profile images, Instagram handles and links without requiring
 sign-in. The browser reuses a successful directory request until the page is

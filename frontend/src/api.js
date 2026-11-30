@@ -29,7 +29,7 @@ async function getJson(path) {
   }
 }
 
-export function fetchEvents({ mode, range, clubId }) {
+export function fetchEvents({ mode, range, clubId, includeRecent = false }) {
   const params = new URLSearchParams()
   if (clubId) params.set('club_id', clubId)
 
@@ -38,17 +38,18 @@ export function fetchEvents({ mode, range, clubId }) {
     return getJson(`/api/events/archive${query ? `?${query}` : ''}`)
   }
 
-  if (range === 'all' && !clubId) {
+  if (range === 'all' && !clubId && !includeRecent) {
     return getJson('/api/events')
   }
 
   params.set('range', range)
+  if (includeRecent) params.set('include_recent', '1')
   return getJson(`/api/events/filter?${params.toString()}`)
 }
 
-export async function fetchClubOptions({ includeArchive = false } = {}) {
+export async function fetchClubOptions({ includeArchive = false, includeRecent = false } = {}) {
   const [upcoming, archive] = await Promise.all([
-    getJson('/api/events'),
+    fetchEvents({ mode: 'upcoming', range: 'all', includeRecent }),
     includeArchive ? getJson('/api/events/archive') : Promise.resolve({ events: [] }),
   ])
   const clubs = new Map()

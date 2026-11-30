@@ -14,12 +14,18 @@ Signed-out visitors receive events up to `ANON_EVENT_DAYS` days ahead (default 7
 `/events/filter` accepts `range`: `1w`, `2w` (default), `1m`, `semester`
 (120 days), or `all`. The endpoints `/events/filter` and `/events/archive` accept
 an optional positive integer `club_id`. Invalid values return 400.
+For the public calendar, `/events/filter?include_recent=1` also includes events
+from the previous seven calendar days, including rows in the archive. The
+default is `include_recent=0`; other values return 400. The full 120-day
+archive still requires sign-in.
 Ranges include the indicated number of calendar days after today. Dates and
 times use the campus clock, `America/New_York`.
 
 An event without an end time stays upcoming until the end of its start day.
 Events without a start date are not displayed. Finished events are excluded
 from upcoming results even if the archive job has not yet run.
+Posts discovered only after their events have ended are not currently saved,
+so the recent calendar cannot display those missed events.
 
 ## Response
 

@@ -85,6 +85,53 @@ def test_range_and_club_filters_respect_access_limit(client, events):
     assert body["locked_count"] == 1
 
 
+def test_public_calendar_includes_recent_live_and_archived_events(client, events):
+    college_id = db.session.get(Club, events["coding"]).college_id
+    for post_id, days in (("boundary", 7), ("outside", 8)):
+        db.session.add(ArchivedEvent(
+            college_id=college_id, club_id=events["coding"], post_id=post_id,
+            title=post_id, start_time=(NOW - timedelta(days=days)).replace(hour=0),
+            archived_at=NOW,
+        ))
+    db.session.commit()
+
+    body = client.get("/api/events/filter?range=1w&include_recent=1").get_json()
+    ids = {event["event_id"] for event in body["events"]}
+    assert {"post:boundary", "post:old-live", "post:finished", "post:ongoing", "post:one"} <= ids
+    assert {"post:outside", "post:old-archived", "post:three"}.isdisjoint(ids)
+    assert body["limited"] is False
+    assert body["locked_count"] == 0
+
+    body = client.get(
+        f"/api/events/filter?range=1w&include_recent=1&club_id={events['dance']}"
+    ).get_json()
+    assert {event["event_id"] for event in body["events"]} == {"post:two"}
+    body = client.get("/api/events/filter?range=all&include_recent=1").get_json()
+    assert body["locked_count"] == 2
+    assert "post:three" not in {event["event_id"] for event in body["events"]}
+    assert client.get("/api/events/filter?include_recent=bad").status_code == 400
+
+
+def test_recent_calendar_still_shows_ongoing_events_started_before_window(client, events):
+    college_id = db.session.get(Club, events["coding"]).college_id
+    db.session.add(Event(
+        college_id=college_id, club_id=events["coding"], post_id="long-running",
+        title="long-running", start_time=NOW - timedelta(days=8),
+        end_time=NOW + timedelta(hours=1),
+    ))
+    db.session.commit()
+    body = client.get("/api/events/filter?range=1w&include_recent=1").get_json()
+    assert "post:long-running" in {event["event_id"] for event in body["events"]}
+
+
+def test_recent_and_upcoming_results_use_separate_cache_entries(client, app):
+    app.config["EVENTS_CACHE_SECONDS"] = 60
+    recent = client.get("/api/events/filter?range=all&include_recent=1").get_json()
+    upcoming = client.get("/api/events/filter?range=all").get_json()
+    assert "post:old-live" in {event["event_id"] for event in recent["events"]}
+    assert "post:old-live" not in {event["event_id"] for event in upcoming["events"]}
+
+
 def test_empty_database_returns_an_empty_calendar(client):
     Event.query.delete()
     ArchivedEvent.query.delete()
@@ -107,6 +154,22 @@ def test_date_only_event_is_visible_for_its_entire_day(client, events):
     ids = {event["event_id"] for event in client.get("/api/events").get_json()["events"]}
     assert "post:today" in ids
     assert "post:yesterday" not in ids
+
+
+def test_ongoing_event_remains_visible_until_its_end(client, events, monkeypatch):
+    college_id = db.session.get(Club, events["coding"]).college_id
+    db.session.add(Event(
+        club_id=events["coding"], college_id=college_id, post_id="lunch",
+        title="Lunch", start_time=NOW.replace(hour=13),
+        end_time=NOW.replace(hour=14),
+    ))
+    db.session.commit()
+    monkeypatch.setattr("app.services.calendar_events.campus_now", lambda now=None: NOW.replace(hour=13, minute=30))
+    ids = {event["event_id"] for event in client.get("/api/events").get_json()["events"]}
+    assert "post:lunch" in ids
+    monkeypatch.setattr("app.services.calendar_events.campus_now", lambda now=None: NOW.replace(hour=14))
+    ids = {event["event_id"] for event in client.get("/api/events").get_json()["events"]}
+    assert "post:lunch" not in ids
 
 
 def test_signed_in_range_filters_and_order(client, monkeypatch):

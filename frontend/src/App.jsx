@@ -125,6 +125,7 @@ export default function App() {
   const savedOnlyRef = useRef(false)
   savedOnlyRef.current = savedOnly
   const foodOnly = quick === 'food'
+  const includeRecent = tab === 'calendar' && mode === 'upcoming'
   const { user, authLoading } = useAuth()
   const [stats, setStats] = useState(null)
   useEffect(() => {
@@ -176,7 +177,7 @@ export default function App() {
     if (authLoading) return undefined
     let cancelled = false
     setClubsError('')
-    fetchClubOptions({ includeArchive: Boolean(user) })
+    fetchClubOptions({ includeArchive: Boolean(user), includeRecent })
       .then((list) => {
         if (!cancelled) setClubs(list)
       })
@@ -189,14 +190,14 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [authLoading, user?.id])
+  }, [authLoading, user?.id, includeRecent])
 
   useEffect(() => {
     if (authLoading) return undefined
     let cancelled = false
     setLoading(true)
     setError('')
-    fetchEvents({ mode, range, clubId })
+    fetchEvents({ mode, range, clubId, includeRecent })
       .then((data) => {
         if (cancelled) return
         setPayload(data)
@@ -218,7 +219,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [mode, range, clubId, today, authLoading, user?.id])
+  }, [mode, range, clubId, today, authLoading, user?.id, includeRecent])
 
   const allEvents = payload?.events ?? []
   const savedIds = useMemo(

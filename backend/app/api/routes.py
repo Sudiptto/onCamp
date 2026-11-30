@@ -75,11 +75,15 @@ def filter_events():
     if range_key not in RANGES:
         return jsonify({"error": f"range must be one of {list(RANGES)}"}), 400
 
+    include_recent = request.args.get("include_recent", "0")
+    if include_recent not in ("0", "1"):
+        return jsonify({"error": "include_recent must be 0 or 1"}), 400
+
     try:
         club_id = _club_id()
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    events = get_calendar_events(range_key, club_id)
+    events = get_calendar_events(range_key, club_id, include_recent=include_recent == "1")
     return _events_response(events, range_key)
 
 

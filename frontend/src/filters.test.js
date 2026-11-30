@@ -185,17 +185,18 @@ test('an event is happening now from its start until its end', () => {
   assert.equal(whenLabel(timed, at(18, 0)), 'Earlier today at 5 PM')
 })
 
-test('an event with no end time is treated as an hour long', () => {
+test('an event with no end time does not claim it is over or happening now', () => {
   const at = (hour, minute) => new Date(2026, 10, 18, hour, minute)
   const open = event({ start_time: '17:00', end_time: null })
-  assert.equal(whenLabel(open, at(17, 59)), 'Happening now')
-  assert.equal(whenLabel(open, at(18, 0)), 'Earlier today at 5 PM')
+  assert.equal(whenLabel(open, at(17, 0)), 'Started at 5 PM')
+  assert.equal(whenLabel(open, at(18, 0)), 'Started at 5 PM')
+  assert.equal(pickFeatured([open], at(19, 0)), open)
 })
 
-test('an end time before the start falls back to the one hour slot', () => {
+test('an end time before the start is not treated as a known end', () => {
   const backwards = event({ start_time: '22:00', end_time: '01:00' })
-  assert.equal(whenLabel(backwards, new Date(2026, 10, 18, 22, 30)), 'Happening now')
-  assert.equal(whenLabel(backwards, new Date(2026, 10, 18, 23, 5)), 'Earlier today at 10 PM')
+  assert.equal(whenLabel(backwards, new Date(2026, 10, 18, 22, 30)), 'Started at 10 PM')
+  assert.equal(whenLabel(backwards, new Date(2026, 10, 18, 23, 5)), 'Started at 10 PM')
 })
 
 test('when labels for days further out', () => {
