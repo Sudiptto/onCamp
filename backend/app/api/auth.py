@@ -16,6 +16,7 @@ from app.api.auth_helpers import (
 )
 from app.extensions import db, limiter
 from app.models import User
+from app.security import log_security_event
 
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 
@@ -62,6 +63,7 @@ def google_login():
     except google_exceptions.TransportError:
         return jsonify({"error": "Could not reach Google. Try again."}), 503
     except (ValueError, google_exceptions.GoogleAuthError):
+        log_security_event("google_login_failed", reason="invalid_token")
         return jsonify({"error": "Google sign-in failed. Try again."}), 401
 
     sub = claims.get("sub")
@@ -74,6 +76,7 @@ def google_login():
         or not email
         or claims.get("email_verified") not in (True, "true")
     ):
+        log_security_event("google_login_failed", reason="bad_claims")
         return jsonify({"error": "Your Google account email must be verified."}), 401
 
     email = email.strip().lower()[:254]
