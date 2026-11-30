@@ -47,9 +47,9 @@ def _events_response(events, range_key):
         "limited": locked > 0,
         "locked_count": locked,
     })
-    # same URL gives different results depending on who is logged in
+    # The same URL has different responses for signed-in and anonymous visitors.
     response.headers["Vary"] = "Cookie"
-    response.headers["Cache-Control"] = "private"
+    response.headers["Cache-Control"] = "private, no-store"
     return response
 
 

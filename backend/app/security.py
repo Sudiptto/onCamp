@@ -1,8 +1,10 @@
 """Security headers and security-event logging for every response."""
 
 import logging
+import secrets
+from ipaddress import ip_address
 
-from flask import Flask, request
+from flask import Flask, current_app, jsonify, request
 
 security_log = logging.getLogger("oncamp.security")
 
@@ -40,7 +42,22 @@ HSTS = "max-age=31536000; includeSubDomains"
 
 
 def client_ip() -> str:
-    return request.remote_addr or "unknown"
+    peer = request.remote_addr or "unknown"
+    networks = current_app.config.get("CLOUDFLARE_PROXY_NETWORKS", ())
+    try:
+        peer_ip = ip_address(peer)
+    except ValueError:
+        return peer
+
+    if any(peer_ip in network for network in networks):
+        forwarded_ip = request.headers.get("CF-Connecting-IP", "")
+        try:
+            if "%" in forwarded_ip:
+                raise ValueError("scoped address")
+            return str(ip_address(forwarded_ip))
+        except ValueError:
+            security_log.warning("Invalid or missing CF-Connecting-IP from trusted proxy %s", peer)
+    return peer
 
 
 def log_security_event(event: str, **details) -> None:
@@ -51,7 +68,27 @@ def log_security_event(event: str, **details) -> None:
     )
 
 
+# Header that Cloudflare adds (Transform Rule) when ORIGIN_AUTH_SECRET is configured.
+ORIGIN_AUTH_HEADER = "X-Origin-Auth"
+# Azure health probes reach the container directly, without going through Cloudflare.
+ORIGIN_AUTH_EXEMPT_PATHS = {"/api/health"}
+
+
 def init_security(app: Flask) -> None:
+    @app.before_request
+    def require_origin_auth():
+        # Cloudflare's IP ranges are shared by every Cloudflare customer, so an IP allow-list
+        # alone lets anyone route their own Cloudflare zone at us. A secret only our zone
+        # sends closes that gap, and also blocks direct hits on *.azurecontainerapps.io.
+        secret = app.config.get("ORIGIN_AUTH_SECRET")
+        if not secret or request.path in ORIGIN_AUTH_EXEMPT_PATHS:
+            return None
+        supplied = request.headers.get(ORIGIN_AUTH_HEADER, "")
+        if supplied and secrets.compare_digest(supplied.encode(), secret.encode()):
+            return None
+        log_security_event("origin_auth_failed")
+        return jsonify({"error": "Forbidden."}), 403
+
     @app.after_request
     def add_security_headers(response):
         for name, value in STATIC_HEADERS.items():

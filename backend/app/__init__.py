@@ -1,5 +1,6 @@
 import logging
 import os
+from ipaddress import ip_network
 
 from flask import Flask, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -13,6 +14,26 @@ from . import models  # noqa: F401  (importing registers the tables with SQLAlch
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
 
+def _configure_db_pool(app: Flask) -> None:
+    # SQLAlchemy's default pool is 5 + 10 overflow = up to 15 connections per worker process.
+    # 2 workers x 2 replicas would be 60, but a Burstable B1ms Postgres only allows 35 user
+    # connections, and the scheduled jobs need some too. Each worker has 4 threads, so 4 + 2
+    # is plenty. Only applies to Postgres: SQLite's pools don't take these arguments.
+    if not app.config.get("SQLALCHEMY_DATABASE_URI", "").startswith("postgresql"):
+        return
+    defaults = {
+        "pool_size": app.config["DB_POOL_SIZE"],
+        "max_overflow": app.config["DB_MAX_OVERFLOW"],
+        # Azure closes idle connections; check before use instead of failing a request.
+        "pool_pre_ping": True,
+        "pool_recycle": 1800,
+    }
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+        **defaults,
+        **app.config.get("SQLALCHEMY_ENGINE_OPTIONS", {}),
+    }
+
+
 def create_app(config_overrides: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(get_config())
@@ -20,6 +41,18 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         os.path.join(app.root_path, "..", "frontend_dist")
     )
     app.config.update(config_overrides or {})
+
+    cloudflare_cidrs = app.config.get("CLOUDFLARE_PROXY_CIDRS", "")
+    if cloudflare_cidrs and os.getenv("TRUST_PROXY") != "1":
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS requires TRUST_PROXY=1 behind Azure ingress.")
+    try:
+        app.config["CLOUDFLARE_PROXY_NETWORKS"] = tuple(
+            ip_network(cidr.strip()) for cidr in cloudflare_cidrs.split(",") if cidr.strip()
+        )
+    except ValueError as exc:
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS must contain valid CIDRs.") from exc
+    if cloudflare_cidrs and not app.config["CLOUDFLARE_PROXY_NETWORKS"]:
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS must contain valid CIDRs.")
 
     if os.getenv("TRUST_PROXY") == "1":
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
@@ -44,18 +77,20 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         raise RuntimeError("DATABASE_URL must be set in production.")
 
     if os.getenv("APP_ENV") == "production":
-        # These can't be checked from code, so say so loudly in the logs instead.
+        # The web server refuses to start without TRUST_PROXY (see run.py). Scheduled jobs and
+        # CLI scripts also call create_app() but never serve HTTP, so here it is only a warning:
+        # crashing here would stop the Azure Functions sweep over a setting it doesn't use.
         if os.getenv("TRUST_PROXY") != "1":
             logging.getLogger(__name__).warning(
-                "TRUST_PROXY is not 1. Behind Azure ingress every visitor then shares one IP, "
-                "so one client hitting the rate limit blocks everyone."
+                "TRUST_PROXY is not 1. Fine for jobs; the web server requires it."
             )
         if app.config.get("RATELIMIT_STORAGE_URI", "").startswith("memory://"):
-            logging.getLogger(__name__).warning(
+            logging.getLogger(__name__).info(
                 "Rate limits are kept in process memory. They reset on restart and each "
-                "replica counts separately. Set RATELIMIT_STORAGE_URI to redis:// to share them."
+                "worker and replica counts separately. Cloudflare does the edge limiting."
             )
 
+    _configure_db_pool(app)
     db.init_app(app)
     limiter.init_app(app)
     init_security(app)

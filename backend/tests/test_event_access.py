@@ -191,10 +191,17 @@ def test_invalid_filters_return_400(client, monkeypatch):
     assert client.get("/api/events/archive?club_id=invalid").status_code == 400
 
 
-def test_event_responses_vary_by_cookie(client):
+def test_event_responses_vary_by_cookie(client, monkeypatch):
     response = client.get("/api/events")
-    assert "Cookie" in response.headers["Vary"]
     assert "private" in response.headers["Cache-Control"]
+    assert "no-store" in response.headers["Cache-Control"]
+    assert "Cookie" in response.headers["Vary"]
+
+    sign_in(client, monkeypatch)
+    response = client.get("/api/events")
+    assert "private" in response.headers["Cache-Control"]
+    assert "no-store" in response.headers["Cache-Control"]
+    assert "Cookie" in response.headers["Vary"]
 
 
 def test_inactive_clubs_events_are_hidden(client, events):

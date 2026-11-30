@@ -104,6 +104,13 @@ hardcode keys in source files.
 | `DEEPSEEK_MODEL` | Cheap model used by the separate AI filter, defaults to `deepseek-chat` |
 | `SEED_ACCOUNT` | Instagram handle to start discovery from (`hunterusg`) |
 | `APP_ENV` | Runtime environment (`development`, `production`) |
+| `TRUST_PROXY` | `1` behind Azure ingress. The production web server refuses to start without it; jobs only warn |
+| `RATELIMIT_DEFAULT` | Per-IP backstop limit, defaults to `120 per minute` (campus Wi-Fi shares IPs, so keep it generous) |
+| `CLOUDFLARE_PROXY_CIDRS` | Cloudflare's IP ranges, comma-separated. Only set once traffic goes through Cloudflare |
+| `ORIGIN_AUTH_SECRET` | Long random value that Cloudflare sends as `X-Origin-Auth`. When set, requests without it get 403 (except `/api/health`) |
+| `EVENTS_CACHE_SECONDS` | Seconds to reuse an events query result per worker, defaults to `30`; `0` turns it off |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Postgres connections per worker, default `4` / `2`. A Burstable B1ms allows 35 user connections in total |
+| `GUNICORN_WORKERS` | Worker processes per replica, defaults to `2`. Each one adds memory and up to 6 database connections |
 
 The backend loads the root `.env` before reading its database and other
 configuration. If `DATABASE_URL` is unset, development uses local SQLite;
@@ -155,6 +162,27 @@ a non-root user. It does not include scheduled job code; deploy and configure
 those jobs separately as described in [Scheduled Jobs](backend/jobs/README.md).
 Set `TRUST_PROXY=1` only behind a trusted proxy that appends the client address,
 such as Azure Container Apps ingress, so per-IP limits use the rightmost address.
+
+Rate limits use in-process memory: every Gunicorn worker and replica has separate
+counters, and restarts reset them. They are not a distributed DDoS defense.
+When Cloudflare is configured later, set `CLOUDFLARE_PROXY_CIDRS` to its current
+comma-separated IPv4 and IPv6 ranges from
+[Cloudflare's IP list](https://www.cloudflare.com/ips/), and keep that list
+updated. With `TRUST_PROXY=1`, the app uses `CF-Connecting-IP` only when Azure's
+rightmost forwarded address belongs to those ranges. Test the actual ingress chain
+before enabling this; otherwise leave the setting empty.
+
+Cloudflare IP ranges are shared across customers, so this check alone does not
+authenticate your Cloudflare zone. Protect the origin against direct access and
+other Cloudflare customers using an appropriate authenticated origin mechanism.
+The existing Azure Container App and the frontend's API origin must both be
+configured to use Cloudflare; changing application code alone does not do that.
+Event responses depend on the session and are not shared-cacheable.
+
+To block anyone who skips Cloudflare (including other Cloudflare customers, who share the
+same IP ranges), set `ORIGIN_AUTH_SECRET` to a long random value and add a Cloudflare
+Request Header Transform Rule that sets `X-Origin-Auth` to the same value on every request
+to the API hostname. Deploy the rule first, then the setting, or the site returns 403.
 
 ## Branch convention
 
