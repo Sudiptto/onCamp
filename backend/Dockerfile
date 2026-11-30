@@ -26,4 +26,6 @@ ENV APP_ENV=production
 EXPOSE 8000
 # Two workers each handle up to four concurrent requests. More workers use more memory.
 ENV GUNICORN_WORKERS=2
-CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:8000 --workers \"$GUNICORN_WORKERS\" --threads 4 --worker-class gthread run:app"]
+# Restart each worker after ~1000 requests (jittered so both don't restart together). Cheap
+# insurance against slow memory growth. Gunicorn's default 30s --timeout already applies.
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:8000 --workers \"$GUNICORN_WORKERS\" --threads 4 --worker-class gthread --max-requests 1000 --max-requests-jitter 100 run:app"]
