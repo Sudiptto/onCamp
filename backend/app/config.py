@@ -40,11 +40,25 @@ class BaseConfig:
     # How many days ahead logged out people can see. Signing in shows the rest.
     ANON_EVENT_DAYS = int(os.getenv("ANON_EVENT_DAYS", "7"))
 
-    # In-memory limits are per worker and reset on restart.
+    # In-memory limits are per worker and reset on restart. This is a backstop, not the
+    # DDoS defense (Cloudflare's edge rate limit is). Keep it generous: students on campus
+    # Wi-Fi share a few public IPs, so a tight per-IP limit locks out a whole building.
     RATELIMIT_ENABLED = os.getenv("RATELIMIT_ENABLED", "1") == "1"
-    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "60 per minute")
+    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "120 per minute")
     RATELIMIT_STORAGE_URI = "memory://"
     CLOUDFLARE_PROXY_CIDRS = os.getenv("CLOUDFLARE_PROXY_CIDRS", "")
+
+    # Shared secret that Cloudflare adds to every request (Transform Rule). When set, requests
+    # without it get a 403, so nobody can skip Cloudflare by calling *.azurecontainerapps.io.
+    ORIGIN_AUTH_SECRET = os.getenv("ORIGIN_AUTH_SECRET", "")
+
+    # Events change only when the sweep runs (every 10 minutes), so reuse a query result for a
+    # few seconds instead of hitting the database on every page view. 0 turns it off.
+    EVENTS_CACHE_SECONDS = int(os.getenv("EVENTS_CACHE_SECONDS", "30"))
+
+    # Database connections per worker process (Postgres only). See app/__init__.py.
+    DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "4"))
+    DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "2"))
 
 
 class DevelopmentConfig(BaseConfig):

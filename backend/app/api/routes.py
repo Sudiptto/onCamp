@@ -4,7 +4,6 @@ from flask import current_app, jsonify, request
 
 from app.api import api_bp
 from app.api.auth_helpers import current_user, login_required
-from app.extensions import limiter
 from app.services import DiscoveryService
 from app.services.calendar_events import RANGES, get_calendar_events
 from app.services.event_archive import campus_now
@@ -55,7 +54,6 @@ def _events_response(events, range_key):
 
 
 @api_bp.route("/events", methods=["GET"])
-@limiter.limit("30 per minute")  # Expensive DB query: joins, filters, formats all events
 def get_all_upcoming_events():
     return _events_response(get_calendar_events(), "all")
 
@@ -72,7 +70,6 @@ def _club_id():
 
 
 @api_bp.route("/events/filter", methods=["GET"])
-@limiter.limit("30 per minute")  # Expensive DB query
 def filter_events():
     range_key = request.args.get("range", "2w")
     if range_key not in RANGES:
@@ -88,7 +85,6 @@ def filter_events():
 
 @api_bp.route("/events/archive", methods=["GET"])
 @login_required
-@limiter.limit("30 per minute")  # Expensive DB query
 def get_archived_events():
     try:
         club_id = _club_id()
