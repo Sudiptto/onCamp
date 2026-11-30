@@ -18,9 +18,16 @@ def lurk_posts_to_medias(payload: Any) -> dict[str, Any]:
         if not isinstance(post, dict):
             continue
         images = post.get("images") or []
+        # Carousel slides, in order. The flyer reader looks at the first few.
+        image_urls = [
+            image["url"] for image in images
+            if isinstance(image, dict) and isinstance(image.get("url"), str) and image["url"]
+        ]
         image_url = post.get("display_url")
-        if not image_url and images and isinstance(images[0], dict):
-            image_url = images[0].get("url")
+        if not image_url and image_urls:
+            image_url = image_urls[0]
+        if image_url and image_url not in image_urls:
+            image_urls.insert(0, image_url)
         items.append({
             "pk": post.get("pk"),
             "code": post.get("code") or "",
@@ -30,6 +37,7 @@ def lurk_posts_to_medias(payload: Any) -> dict[str, Any]:
             "like_count": post.get("like_count"),
             "comment_count": post.get("comment_count"),
             "thumbnail_url": image_url,
+            "image_urls": image_urls,
             "permalink": post.get("url") or "",
             "user": post.get("user") if isinstance(post.get("user"), dict) else {},
         })

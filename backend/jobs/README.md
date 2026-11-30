@@ -10,7 +10,11 @@ Each due club gets one LurkAPI post-page fetch per sweep attempt, normally one c
 
 New posts are processed oldest first. On extraction or temporary fetch failure the club is due again in one hour; successfully processed posts remain checkpointed. Missing/private accounts receive the existing 30-day backoff. Failures are logged and cause the timer invocation to fail. Archived clubs are not automatically restored; archiving deletes their live and archived events.
 
-The extractor still reads captions only and supports one event per post. Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events not expressed in captions can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
+The extractor reads captions first and supports one event per post. When a caption leaves out whether it's an event, the date, the time, or the place, and the post has an image, `jobs/post_extraction/flyer.py` reads the flyer: it downloads up to 3 images from Instagram's CDN, decodes QR codes locally with zxing-cpp, and asks a cheap vision model (`deepseek-flash` by default, `gemini-2.5-flash-lite` as an optional fallback) for the missing fields. Caption details always win; the flyer only fills gaps. A Google Form QR becomes the event's form link and other QR links are added to the description. If every vision provider fails, the caption result is used and the scan continues. Try it by hand with `python -m jobs.post_extraction.flyer path/to/flyer.jpg`.
+
+Flyer tests: `python -m pytest jobs/tests/test_flyer.py -v` runs offline. `FLYER_LIVE_TESTS=1 python -m pytest jobs/tests/test_flyer_live.py -v -s` calls each configured provider (add `FLYER_LIVE_IMAGE=path` to try a real flyer).
+
+Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
 
 ## Semester club discovery (Azure Functions)
 

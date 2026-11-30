@@ -25,6 +25,21 @@ def _image_url(item: dict[str, Any]) -> str | None:
     return candidates[0].get("url") if candidates and isinstance(candidates[0], dict) else None
 
 
+def _image_urls(item: dict[str, Any]) -> list[str]:
+    """Every image we know for the post (carousel slides in order), first one = cover."""
+    urls: list[str] = []
+    given = item.get("image_urls")
+    if isinstance(given, list):
+        urls += [url for url in given if isinstance(url, str) and url]
+    for child in item.get("carousel_media") or []:
+        if isinstance(child, dict) and (url := _image_url(child)):
+            urls.append(url)
+    cover = _image_url(item)
+    if cover:
+        urls.insert(0, cover)
+    return list(dict.fromkeys(urls))
+
+
 def post_url(code: Any, permalink: Any) -> str:
     """The link to the original post, or "" if the API gave us nothing safe.
 
@@ -55,6 +70,7 @@ def normalize_post(item: dict[str, Any]) -> dict[str, Any] | None:
         "media_type": MEDIA_TYPES.get(media_type, media_type),
         "caption": _caption_text(item),
         "image_url": _image_url(item),
+        "image_urls": _image_urls(item),
         "like_count": item.get("like_count"),
         "comment_count": item.get("comment_count"),
     }
