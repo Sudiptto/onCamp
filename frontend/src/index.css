@@ -81,7 +81,6 @@ h1 {
   font-size: 1.15rem;
 }
 .lede strong { display: block; font-size: 1.3rem; font-weight: 700; }
-.lede span { display: block; margin-top: 2px; font-size: 1rem; opacity: .85; }
 
 .shell {
   max-width: 1120px;
@@ -900,7 +899,7 @@ h1 {
 
 .sheet-facts dd span { display: block; color: var(--muted); font-weight: 400; }
 
-.ai-note { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f6effb; font-size: 0.9rem; }
+.post-source { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f6effb; font-size: 0.9rem; }
 
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
 

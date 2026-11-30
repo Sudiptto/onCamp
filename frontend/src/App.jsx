@@ -336,7 +336,7 @@ export default function App() {
         <div className="masthead-inner">
           <p className="eyebrow">Hunter College</p>
           <h1>onCamp</h1>
-          <p className="lede"><strong>Where campus happens.</strong><span>Every club event, in one place.</span></p>
+          <p className="lede"><strong>Where Campus Happens</strong></p>
           {stats && (
             <ul className="site-stats" aria-label="onCamp at a glance">
               <li className="site-stats-action">

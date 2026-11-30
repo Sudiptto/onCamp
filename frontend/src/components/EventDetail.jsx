@@ -54,8 +54,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
         </dl>
 
         {event.post_link && (
-          <p className="ai-note">
-            <span>Detected by AI from {handle ? <strong>@{handle}</strong> : 'the club'}'s Instagram post</span>
+          <p className="post-source">
             <a href={event.post_link} target="_blank" rel="noreferrer">View original post ↗</a>
           </p>
         )}
