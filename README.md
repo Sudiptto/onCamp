@@ -104,6 +104,13 @@ hardcode keys in source files.
 | `DEEPSEEK_MODEL` | Cheap model used by the separate AI filter, defaults to `deepseek-chat` |
 | `SEED_ACCOUNT` | Instagram handle to start discovery from (`hunterusg`) |
 | `APP_ENV` | Runtime environment (`development`, `production`) |
+| `TRUST_PROXY` | `1` behind Azure ingress. The production web server refuses to start without it; jobs only warn |
+| `RATELIMIT_DEFAULT` | Per-IP backstop limit, defaults to `120 per minute` (campus Wi-Fi shares IPs, so keep it generous) |
+| `CLOUDFLARE_PROXY_CIDRS` | Cloudflare's IP ranges, comma-separated. Only set once traffic goes through Cloudflare |
+| `ORIGIN_AUTH_SECRET` | Long random value that Cloudflare sends as `X-Origin-Auth`. When set, requests without it get 403 (except `/api/health`) |
+| `EVENTS_CACHE_SECONDS` | Seconds to reuse an events query result per worker, defaults to `30`; `0` turns it off |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Postgres connections per worker, default `4` / `2`. A Burstable B1ms allows 35 user connections in total |
+| `GUNICORN_WORKERS` | Worker processes per replica, defaults to `2`. Each one adds memory and up to 6 database connections |
 
 The backend loads the root `.env` before reading its database and other
 configuration. If `DATABASE_URL` is unset, development uses local SQLite;
@@ -171,6 +178,11 @@ other Cloudflare customers using an appropriate authenticated origin mechanism.
 The existing Azure Container App and the frontend's API origin must both be
 configured to use Cloudflare; changing application code alone does not do that.
 Event responses depend on the session and are not shared-cacheable.
+
+To block anyone who skips Cloudflare (including other Cloudflare customers, who share the
+same IP ranges), set `ORIGIN_AUTH_SECRET` to a long random value and add a Cloudflare
+Request Header Transform Rule that sets `X-Origin-Auth` to the same value on every request
+to the API hostname. Deploy the rule first, then the setting, or the site returns 403.
 
 ## Branch convention
 
