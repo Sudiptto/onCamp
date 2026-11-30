@@ -156,6 +156,22 @@ those jobs separately as described in [Scheduled Jobs](backend/jobs/README.md).
 Set `TRUST_PROXY=1` only behind a trusted proxy that appends the client address,
 such as Azure Container Apps ingress, so per-IP limits use the rightmost address.
 
+Rate limits use in-process memory: every Gunicorn worker and replica has separate
+counters, and restarts reset them. They are not a distributed DDoS defense.
+When Cloudflare is configured later, set `CLOUDFLARE_PROXY_CIDRS` to its current
+comma-separated IPv4 and IPv6 ranges from
+[Cloudflare's IP list](https://www.cloudflare.com/ips/), and keep that list
+updated. With `TRUST_PROXY=1`, the app uses `CF-Connecting-IP` only when Azure's
+rightmost forwarded address belongs to those ranges. Test the actual ingress chain
+before enabling this; otherwise leave the setting empty.
+
+Cloudflare IP ranges are shared across customers, so this check alone does not
+authenticate your Cloudflare zone. Protect the origin against direct access and
+other Cloudflare customers using an appropriate authenticated origin mechanism.
+The existing Azure Container App and the frontend's API origin must both be
+configured to use Cloudflare; changing application code alone does not do that.
+Event responses depend on the session and are not shared-cacheable.
+
 ## Branch convention
 
 ```text

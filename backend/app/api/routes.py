@@ -34,8 +34,7 @@ def _events_response(events, range_key):
     # Logged out people only get the next ANON_EVENT_DAYS days. We send a count of
     # what was hidden so the page can ask them to sign in, but not the events themselves.
     locked = 0
-    user = current_user()
-    if user is None:
+    if current_user() is None:
         days = current_app.config.get("ANON_EVENT_DAYS", 7)
         cutoff = (campus_now().date() + timedelta(days=days)).isoformat()
         visible = [event for event in events if event["date"] <= cutoff]
@@ -49,21 +48,9 @@ def _events_response(events, range_key):
         "limited": locked > 0,
         "locked_count": locked,
     })
-    
-    # Cache strategy for /api/events (expensive queries):
-    # - Logged-out: public cache for 5 min (all requests see same data)
-    # - Logged-in: private cache for 1 min per user (each user gets their own cached copy)
-    # This reduces load dramatically. We don't use Vary: Cookie because that prevents
-    # intermediate proxy caching; instead, logged-out gets public cache and logged-in gets private.
-    if user is None:
-        # Public response: shared across all logged-out users
-        response.headers["Cache-Control"] = "public, max-age=300"  # 5 minutes
-        response.headers["Vary"] = "Accept-Encoding"
-    else:
-        # Private response: per-user cache (varies by session)
-        response.headers["Cache-Control"] = "private, max-age=60"  # 1 minute
-        response.headers["Vary"] = "Cookie, Accept-Encoding"
-    
+    # The same URL has different responses for signed-in and anonymous visitors.
+    response.headers["Vary"] = "Cookie"
+    response.headers["Cache-Control"] = "private, no-store"
     return response
 
 

@@ -40,22 +40,11 @@ class BaseConfig:
     # How many days ahead logged out people can see. Signing in shows the rest.
     ANON_EVENT_DAYS = int(os.getenv("ANON_EVENT_DAYS", "7"))
 
-    # Rate limiting: per-IP limits on all API routes. For production, use a shared backend
-    # (redis://) so limits persist across restarts and replicas enforce them together.
-    # Using memory:// means each restart resets counts, and each replica counts separately—
-    # trivial for attackers to bypass by rotating IPs or waiting for restarts.
-    # Default limit is conservative to prevent accidental DoS (e.g., buggy polling scripts).
+    # In-memory limits are per worker and reset on restart.
     RATELIMIT_ENABLED = os.getenv("RATELIMIT_ENABLED", "1") == "1"
-    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "60 per minute")  # Down from 120
-    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
-    
-    # Per-endpoint overrides: /api/events is expensive (joins, filters, formats all upcoming events)
-    # so it gets a tighter limit. Burst limits prevent rapid-fire requests.
-    RATELIMIT_OVERRIDES = {
-        "get_all_upcoming_events": "30 per minute",  # Expensive DB query
-        "filter_events": "30 per minute",
-        "get_archived_events": "30 per minute",
-    }
+    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "60 per minute")
+    RATELIMIT_STORAGE_URI = "memory://"
+    CLOUDFLARE_PROXY_CIDRS = os.getenv("CLOUDFLARE_PROXY_CIDRS", "")
 
 
 class DevelopmentConfig(BaseConfig):

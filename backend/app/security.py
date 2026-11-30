@@ -1,8 +1,9 @@
 """Security headers and security-event logging for every response."""
 
 import logging
+from ipaddress import ip_address
 
-from flask import Flask, request
+from flask import Flask, current_app, request
 
 security_log = logging.getLogger("oncamp.security")
 
@@ -40,7 +41,22 @@ HSTS = "max-age=31536000; includeSubDomains"
 
 
 def client_ip() -> str:
-    return request.remote_addr or "unknown"
+    peer = request.remote_addr or "unknown"
+    networks = current_app.config.get("CLOUDFLARE_PROXY_NETWORKS", ())
+    try:
+        peer_ip = ip_address(peer)
+    except ValueError:
+        return peer
+
+    if any(peer_ip in network for network in networks):
+        forwarded_ip = request.headers.get("CF-Connecting-IP", "")
+        try:
+            if "%" in forwarded_ip:
+                raise ValueError("scoped address")
+            return str(ip_address(forwarded_ip))
+        except ValueError:
+            security_log.warning("Invalid or missing CF-Connecting-IP from trusted proxy %s", peer)
+    return peer
 
 
 def log_security_event(event: str, **details) -> None:

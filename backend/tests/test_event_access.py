@@ -192,18 +192,15 @@ def test_invalid_filters_return_400(client, monkeypatch):
 
 
 def test_event_responses_vary_by_cookie(client, monkeypatch):
-    # Logged-out response: should be public cache (5 min) for sharing across users
     response = client.get("/api/events")
-    assert "public" in response.headers["Cache-Control"]
-    assert "max-age=300" in response.headers["Cache-Control"]
-    # Vary should include Accept-Encoding; Flask test client may add Cookie
-    assert "Accept-Encoding" in response.headers["Vary"]
-    
-    # Logged-in response: should be private cache (1 min) per-user and vary by cookie
+    assert "private" in response.headers["Cache-Control"]
+    assert "no-store" in response.headers["Cache-Control"]
+    assert "Cookie" in response.headers["Vary"]
+
     sign_in(client, monkeypatch)
     response = client.get("/api/events")
     assert "private" in response.headers["Cache-Control"]
-    assert "max-age=60" in response.headers["Cache-Control"]
+    assert "no-store" in response.headers["Cache-Control"]
     assert "Cookie" in response.headers["Vary"]
 
 

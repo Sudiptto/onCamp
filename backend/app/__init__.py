@@ -1,5 +1,6 @@
 import logging
 import os
+from ipaddress import ip_network
 
 from flask import Flask, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -20,6 +21,18 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         os.path.join(app.root_path, "..", "frontend_dist")
     )
     app.config.update(config_overrides or {})
+
+    cloudflare_cidrs = app.config.get("CLOUDFLARE_PROXY_CIDRS", "")
+    if cloudflare_cidrs and os.getenv("TRUST_PROXY") != "1":
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS requires TRUST_PROXY=1 behind Azure ingress.")
+    try:
+        app.config["CLOUDFLARE_PROXY_NETWORKS"] = tuple(
+            ip_network(cidr.strip()) for cidr in cloudflare_cidrs.split(",") if cidr.strip()
+        )
+    except ValueError as exc:
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS must contain valid CIDRs.") from exc
+    if cloudflare_cidrs and not app.config["CLOUDFLARE_PROXY_NETWORKS"]:
+        raise RuntimeError("CLOUDFLARE_PROXY_CIDRS must contain valid CIDRs.")
 
     if os.getenv("TRUST_PROXY") == "1":
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
@@ -56,8 +69,7 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         if app.config.get("RATELIMIT_STORAGE_URI", "").startswith("memory://"):
             logging.getLogger(__name__).warning(
                 "Rate limits are kept in process memory. They reset on restart and each "
-                "replica counts separately. For production, set RATELIMIT_STORAGE_URI to "
-                "redis:// (or similar) to share limits across all replicas."
+                "worker and replica counts separately."
             )
 
     db.init_app(app)

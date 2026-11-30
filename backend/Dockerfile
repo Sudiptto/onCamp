@@ -24,9 +24,6 @@ COPY --from=frontend /frontend/dist ./frontend_dist
 USER oncamp
 ENV APP_ENV=production
 EXPOSE 8000
-# Worker count should match available CPU cores (usually 2-4). With 1 worker and 4 threads,
-# a small botnet can hold all 4 threads and take down the site. Each worker has its own
-# Python interpreter, so threading within a worker is safe. Set GUNICORN_WORKERS env var
-# to override per-instance (default: 2 workers × 4 threads = 8 concurrent requests).
+# Two workers each handle up to four concurrent requests. More workers use more memory.
 ENV GUNICORN_WORKERS=2
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:8000 --workers $GUNICORN_WORKERS --threads 4 --worker-class gthread --max-requests 1000 --max-requests-jitter 100 run:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:8000 --workers \"$GUNICORN_WORKERS\" --threads 4 --worker-class gthread run:app"]
