@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { safeHttpUrl } from '../links.js'
 
 function initials(name) {
   return name
@@ -11,13 +12,14 @@ function initials(name) {
 
 export default function ClubMark({ name, src }) {
   const [failed, setFailed] = useState(false)
-  if (failed || !src) {
+  const safeSrc = safeHttpUrl(src)
+  if (failed || !safeSrc) {
     return <span className="avatar fallback" aria-hidden="true">{initials(name)}</span>
   }
   return (
     <img
       className="avatar"
-      src={src}
+      src={safeSrc}
       alt=""
       onError={() => setFailed(true)}
     />

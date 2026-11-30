@@ -6,6 +6,7 @@ import { hasClockTime, instagramHandle } from '../filters.js'
 import useDialogFocus from '../useDialogFocus'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
+import { safeHttpUrl } from '../links.js'
 
 // bottom sheet on phones, centered card on desktop. Escape or tapping outside closes it
 export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onOpen }) {
@@ -35,7 +36,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
         <div className="sheet-club">
           <ClubMark name={event.club_name} src={event.club_pfp} />
           <span>
-            <a href={event.club_link} target="_blank" rel="noreferrer">{event.club_name}</a>
+            <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">{event.club_name}</a>
             {handle && <span className="sheet-handle">@{handle}</span>}
           </span>
         </div>
@@ -54,9 +55,9 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
           </div>
         </dl>
 
-        {event.post_link && (
+        {safeHttpUrl(event.post_link) && (
           <p className="post-source">
-            <a href={event.post_link} target="_blank" rel="noreferrer">View original post ↗</a>
+            <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">View original post ↗</a>
           </p>
         )}
 
@@ -68,7 +69,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               {saved ? 'Saved' : 'Save'}
             </button>
           )}
-          {event.event_link && <a className="btn" href={event.event_link} target="_blank" rel="noreferrer">Sign up</a>}
+          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
         </div>
 
         <h3>More from this club</h3>

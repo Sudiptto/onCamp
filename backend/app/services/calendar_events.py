@@ -1,6 +1,7 @@
 """Database-backed calendar queries and response formatting."""
 
 from datetime import datetime, time, timedelta
+from urllib.parse import quote, urlsplit
 
 from sqlalchemy import and_, or_
 
@@ -9,6 +10,14 @@ from app.services.event_archive import campus_now
 
 RANGES = {"1w": 7, "2w": 14, "1m": 30, "semester": 120, "all": None}
 ARCHIVE_DAYS = 120
+
+
+def safe_link(url):
+    # Every link we send ends up in an <a href>. Rows saved before links were checked
+    # could hold anything, so only pass http(s) URLs through.
+    if not url:
+        return None
+    return url if urlsplit(url.strip()).scheme in ("http", "https") else None
 
 
 def _format_event(event, club):
@@ -21,17 +30,17 @@ def _format_event(event, club):
         "event_id": event_id,
         "club_id": str(club.id),
         "club_name": club.name,
-        "club_link": f"https://www.instagram.com/{club.instagram_handle}/",
-        "club_pfp": club.profile_pic_url,
+        "club_link": f"https://www.instagram.com/{quote(club.instagram_handle, safe='')}/",
+        "club_pfp": safe_link(club.profile_pic_url),
         "event_name": event.title,
-        "event_link": event.google_form_url,
+        "event_link": safe_link(event.google_form_url),
         "free_food": bool(event.is_free_food),
         "date": event.start_time.date().isoformat(),
         "start_time": event.start_time.strftime("%H:%M"),
         "end_time": event.end_time.strftime("%H:%M") if event.end_time else None,
         "start_datetime": event.start_time.isoformat(),
         "location": event.location,
-        "post_link": event.source_url,
+        "post_link": safe_link(event.source_url),
     }
 
 
