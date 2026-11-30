@@ -118,6 +118,13 @@ one HTTPS origin. Google provides sign-in; the API verifies the Google credentia
 and creates its own session cookie. Because frontend requests use the same origin,
 the session and CSRF protection work without third-party cookies.
 
+For the local `deploy-backend.ps1` helper, sign in with Azure CLI and run
+`.\deploy-backend.ps1` from the repository root. The helper is private to the
+local checkout and is not included in the repository. It requires a clean `main`
+matching `origin/main`, builds and deploys an image, and checks the health
+endpoint and security headers. Use `.\deploy-backend.ps1 -WhatIf` to preview.
+The helper does not deploy scheduled jobs or change runtime settings.
+
 Build from the repository root, not `backend/`. The Google client ID is public
 configuration embedded in the frontend build, not a client secret. Supply the
 same Web client ID as the backend's runtime `GOOGLE_CLIENT_ID`:

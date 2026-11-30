@@ -26,3 +26,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local deployment helper
+/deploy-backend.ps1
