@@ -4,7 +4,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import Club, ClubActivity, ClubPostCheckpoint, Event
+from app.models import ArchivedEvent, Club, ClubActivity, ClubPostCheckpoint, Event
 from jobs import coordinated_sweep as sweep
 from jobs.post_extraction import club_posts
 from seed_colleges import seed_colleges
@@ -83,6 +83,38 @@ def test_one_fetch_updates_activity_and_scans_all_twelve_posts(app, monkeypatch)
     assert activity.next_check_at == (NOW + timedelta(days=3)).replace(tzinfo=None)
     assert ClubPostCheckpoint.query.one().last_post_id == "1"
     assert sweep.run_coordinated_sweep(app, client, NOW + timedelta(days=2))["selected"] == 0
+    assert sweep.run_coordinated_sweep(
+        app, client, NOW + timedelta(days=3) - timedelta(seconds=1)
+    )["selected"] == 0
+    result = sweep.run_coordinated_sweep(app, client, NOW + timedelta(days=3))
+    assert result["selected"] == 1 and result["checked"] == 1
+    assert client.calls == [("active", None), ("active", None)]
+    db.session.expire_all()
+    assert ClubActivity.query.filter_by(club_id=club.id).one().next_check_at == (
+        NOW + timedelta(days=6)
+    ).replace(tzinfo=None)
+
+
+def test_sweep_archives_finished_events_even_when_no_clubs_are_due(app):
+    club = add_club("not_due", "11")
+    db.session.add(ClubActivity(
+        club_id=club.id, college_id=club.college_id, status="active",
+        next_check_at=(NOW + timedelta(days=1)).replace(tzinfo=None),
+    ))
+    db.session.add(Event(
+        club_id=club.id, college_id=club.college_id, post_id="finished",
+        title="Finished", start_time=datetime(2026, 10, 26, 18),
+        end_time=datetime(2026, 10, 26, 20),
+    ))
+    db.session.commit()
+    client = FakeLurk({})
+
+    result = sweep.run_coordinated_sweep(app, client, NOW)
+
+    assert result["selected"] == 0 and result["archived_events"] == 1
+    assert client.calls == []
+    assert Event.query.filter_by(post_id="finished").first() is None
+    assert ArchivedEvent.query.filter_by(post_id="finished").one().title == "Finished"
 
 
 def test_one_page_limit_warns_when_unseen_posts_may_be_skipped(app, monkeypatch, caplog):

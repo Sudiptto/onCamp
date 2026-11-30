@@ -20,6 +20,22 @@ Each run queries every row in the `colleges` table, discovers and classifies tha
 
 The first full discovery should be started manually after deploying and testing the Function App; the next scheduled run is the next January 5 or August 5. Configure `DATABASE_URL` to persistent Postgres, `APP_ENV=production`, `SECRET_KEY`, `HIKERAPI_ACCESS_KEY`, `LURK_API_KEY`, and `DEEPSEEK_API_KEY` in Function App settings. The Function App also needs `AzureWebJobsStorage` pointing to its Storage account. Do not rely on the local SQLite fallback or commit `local.settings.json`.
 
+Use a separate, least-privilege database login for the scheduler rather than
+expanding the public API login's permissions. The sweep needs access to clubs,
+activity, checkpoints, events and archives, including `SELECT` and `DELETE` on
+`saved_events` for ORM bookmark cleanup and `USAGE` on sequences used for inserts.
+The sweep-only role does not have everything needed for semester discovery:
+grant `INSERT` on `clubs` and `USAGE` on `clubs_id_seq` before enabling discovery.
+
+Before publishing, inspect the actual package for secrets, local databases, virtual
+environments, and sample data. For a clean deployment, stage only the tracked
+`app/` and `jobs/` source (excluding tests), `function_app.py`, `host.json`,
+`requirements.txt`, `sync_clubs.py`, and `sync_club_activity.py` in a separate
+directory, including the prompt files under `jobs/`. Publish that directory with
+`func azure functionapp publish <app-name> --python --build remote`. Do not
+publish local settings. Verify that both timers are disabled before deploying
+and confirm they are discovered and disabled afterward.
+
 Existing PostgreSQL databases created with the earlier models must widen the profile-image URL columns; `create_all()` does not alter existing tables:
 
 ```sql
