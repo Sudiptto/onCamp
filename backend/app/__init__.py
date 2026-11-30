@@ -1,11 +1,13 @@
+import logging
 import os
 
 from flask import Flask, jsonify, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .api import api_bp
-from .config import get_config
+from .config import MIN_SECRET_KEY_LENGTH, get_config
 from .extensions import cors, db, limiter
+from .security import init_security, log_security_event
 from . import models  # noqa: F401  (importing registers the tables with SQLAlchemy)
 
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
@@ -29,6 +31,11 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     ):
         raise RuntimeError("SECRET_KEY must be set in production.")
 
+    if os.getenv("APP_ENV") == "production" and len(app.config["SECRET_KEY"]) < MIN_SECRET_KEY_LENGTH:
+        raise RuntimeError(
+            f"SECRET_KEY must be at least {MIN_SECRET_KEY_LENGTH} characters in production."
+        )
+
     if (
         os.getenv("APP_ENV") == "production"
         and not os.getenv("DATABASE_URL")
@@ -36,8 +43,22 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     ):
         raise RuntimeError("DATABASE_URL must be set in production.")
 
+    if os.getenv("APP_ENV") == "production":
+        # These can't be checked from code, so say so loudly in the logs instead.
+        if os.getenv("TRUST_PROXY") != "1":
+            logging.getLogger(__name__).warning(
+                "TRUST_PROXY is not 1. Behind Azure ingress every visitor then shares one IP, "
+                "so one client hitting the rate limit blocks everyone."
+            )
+        if app.config.get("RATELIMIT_STORAGE_URI", "").startswith("memory://"):
+            logging.getLogger(__name__).warning(
+                "Rate limits are kept in process memory. They reset on restart and each "
+                "replica counts separately. Set RATELIMIT_STORAGE_URI to redis:// to share them."
+            )
+
     db.init_app(app)
     limiter.init_app(app)
+    init_security(app)
 
     origins = [
         origin.strip()
@@ -60,7 +81,13 @@ def create_app(config_overrides: dict | None = None) -> Flask:
 
     @app.errorhandler(429)
     def too_many_requests(_error):
+        log_security_event("rate_limited")
         return jsonify({"error": "Too many requests, please slow down."}), 429
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        log_security_event("request_too_large")
+        return jsonify({"error": "That request is too large."}), 413
 
     if app.config.get("AUTO_CREATE_TABLES", True):
         with app.app_context():

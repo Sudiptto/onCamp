@@ -5,6 +5,7 @@ from flask import jsonify, request, session
 
 from app.extensions import db
 from app.models import User
+from app.security import log_security_event
 
 
 def current_user():
@@ -36,6 +37,7 @@ def valid_csrf_token():
 
 
 def csrf_error():
+    log_security_event("csrf_rejected")
     return jsonify({"error": "Your session expired. Refresh the page and try again."}), 403
 
 

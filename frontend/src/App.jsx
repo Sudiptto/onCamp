@@ -14,6 +14,7 @@ import TabBar from './components/TabBar'
 import { downloadIcs, googleCalendarUrl } from './calendar'
 import { useAuth } from './context/AuthContext'
 import { countFoodThisWeek, matchesQuickFilter, moreFromClub, sameClub, sortEvents, summarizeClubs } from './filters.js'
+import { safeHttpUrl } from './links.js'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
@@ -52,16 +53,16 @@ function EventCard({ event, today, selected, saved, onSelect, onToggleSave }) {
         </span>
       </button>
       <div className="event-links">
-        <a href={event.club_link} target="_blank" rel="noreferrer">
+        <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">
           {event.club_name}
         </a>
-        {event.post_link && (
-          <a href={event.post_link} target="_blank" rel="noreferrer">
+        {safeHttpUrl(event.post_link) && (
+          <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">
             Post
           </a>
         )}
-        {event.event_link && (
-          <a href={event.event_link} target="_blank" rel="noreferrer">
+        {safeHttpUrl(event.event_link) && (
+          <a href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">
             Sign up
           </a>
         )}

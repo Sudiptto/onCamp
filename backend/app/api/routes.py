@@ -1,4 +1,3 @@
-import os
 from datetime import timedelta
 
 from flask import current_app, jsonify, request
@@ -16,7 +15,6 @@ def health_check():
         "status": "ok",
         "service": "onCamp",
         "college": "Hunter",
-        "environment": os.getenv("APP_ENV", "development"),
     })
 
 
