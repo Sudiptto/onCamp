@@ -1,6 +1,16 @@
 # Scheduled Jobs
 
-`jobs/` contains scheduler-facing entrypoints. Semester club discovery has an Azure Functions timer trigger; due activity checks and post extraction remain manual until their triggers are added.
+`jobs/` contains scheduler-facing entrypoints. `function_app.py` defines Azure Functions timers for semester discovery and coordinated activity/event sweeps. The timers run only when the Function App is deployed and configured.
+
+## Coordinated activity and event sweep (Azure Functions)
+
+The timer wakes every 10 minutes (`0 */10 * * * *`) and processes up to 10 due clubs across all colleges, oldest due first. Each club is due 3 days after a successful active check, or 180 days after an inactive check. These are per-club intervals, not a simultaneous sweep: backlog, failures, or host downtime can delay a check. Monitor the function's duration, failures and backlog; this bounded sequential worker is not an unlimited-throughput queue.
+
+Each due club gets one LurkAPI post-page fetch per sweep attempt, normally one credit. The newest post determines activity, and the same response is used for event extraction if the club is active; the coordinated sweep does not call HikerAPI. It processes at most the newest 12 posts and never fetches a second page. For clubs without a checkpoint, it only analyzes posts from the past 90 days. If more pages exist and the page does not reach the checkpoint (or the 90-day cutoff), a warning identifies the club because unprocessed posts may be skipped permanently when the checkpoint advances. Gap detection assumes the provider's page tail is chronological even if pinned posts lead the page. Malformed pages fail the club; provider retries and later sweep attempts can incur additional requests or charges.
+
+New posts are processed oldest first. On extraction or temporary fetch failure the club is due again in one hour; successfully processed posts remain checkpointed. Missing/private accounts receive the existing 30-day backoff. Failures are logged and cause the timer invocation to fail. Archived clubs are not automatically restored; archiving deletes their live and archived events.
+
+The extractor still reads captions only and supports one event per post. Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events not expressed in captions can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
 
 ## Semester club discovery (Azure Functions)
 
@@ -42,13 +52,13 @@ cd backend
 .\venv\Scripts\python.exe run_full_pipeline.py --college hunter
 ```
 
-The future scheduler should call `run()` and replace its file output with a database repository. The trigger itself is intentionally out of scope for this stage.
+The semester timer wraps discovery, classification, and database synchronization for each college.
 
 ## Activity check
 
 `jobs/activity_check.run()` splits `clubs.json` into active and inactive clubs. For each club it makes one `/gql/user/medias` call (`flat=true`), takes the newest post (by timestamp, since pinned posts can lead the grid), and buckets it:
 
-- last post within 90 days: `active`, recheck every 2 days
+- last post within 90 days: `active`, recheck every 3 days
 - 91 days to 2 years old, or no posts: `inactive`, recheck every 180 days (about once a semester)
 - over 2 years old: `archived`; the club moves to the `archived_clubs` table (its events are deleted) and `sync_clubs.py` will not re-add it
 
@@ -65,7 +75,7 @@ cd backend
 
 ## Post extraction (events)
 
-`run_post_extraction.py` turns active clubs' Instagram posts into upcoming events. Posts are never stored; only events are. The fetch is LurkAPI user posts (1 credit per club, captions included). HikerAPI is still used for the following-graph discovery, not for this scan.
+`run_post_extraction.py` is the standalone manual post scanner. It writes fetched raw responses to local files. The coordinated sweep above uses LurkAPI for both activity and posts without writing those raw files.
 
 A no-database trial lives in `run_lurk_post_pilot.py`. It writes `backend/data/lurk/` (gitignored) and appends credit/token rows to [docs/lurkapi-post-migration.md](../../docs/lurkapi-post-migration.md). Re-running without `--refresh` uses the local cache and spends 0 Lurk credits. `--analyze` sends only the newest caption to DeepSeek.
 
@@ -74,8 +84,8 @@ cd backend
 .\venv\Scripts\python.exe run_lurk_post_pilot.py --username hunter_bsa --analyze
 ```
 
-- Active clubs are scanned every 2 days (`--due`, picked by `club_post_checkpoints.checked_at`).
-- Each club has a checkpoint (newest post id and date processed), so a post is sent to the AI at most once.
+- Active clubs are scanned every 3 days (`--due`, picked by `club_post_checkpoints.checked_at`).
+- Each club has a checkpoint (newest post id and date processed), so successfully processed posts are not normally sent to the AI again.
 - Only events that have not happened yet (compared to the job's launch time, campus time) are saved to `events`. Past or undated events are skipped.
 - At the start of every run, finished events move from `events` to `archived_events`.
 
@@ -89,10 +99,9 @@ That command spends 1 Lurk credit per club. The local pilot above is the cheaper
 
 ## Manual end-to-end sequence
 
-The semester discovery timer is separate from the manual activity and
-post-extraction commands below. The intervals above only determine which clubs
-are due **when those commands are run**. All active clubs use the same two-day
-interval; there is no separate daily tier for the most active clubs. The
+The commands below are legacy manual alternatives, not the coordinated timer.
+Running both incurs separate HikerAPI and LurkAPI calls. All active clubs use
+the same three-day interval; there is no separate daily tier for the most active clubs. The
 180-day activity-check interval is approximate, not tied to academic semester
 dates. Archived clubs are not automatically rechecked or restored.
 

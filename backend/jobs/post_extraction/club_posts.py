@@ -3,7 +3,7 @@
 How the schedule fits together (this is the hard part of the cron job):
 
 1. activity_check decides which clubs are "active" (posted in the last 90 days).
-2. Active clubs get their posts scanned every ACTIVE_CHECK_INTERVAL_DAYS (2) days.
+2. Active clubs get their posts scanned every ACTIVE_CHECK_INTERVAL_DAYS (3) days.
    find_clubs_due_for_post_scan() picks them using ClubPostCheckpoint.checked_at.
 3. Posts are NOT stored. Every post is sent to the AI at most once, and only the ones
    that announce a future event become rows in `events`. To avoid re-scanning the same
@@ -74,6 +74,7 @@ def select_new_posts(
     posts: list[dict[str, Any]],
     checkpoint_at: datetime | None,
     seen_ids: set[str],
+    checkpoint_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Return only posts we have not processed yet, oldest first.
 
@@ -84,10 +85,16 @@ def select_new_posts(
     for post in posts:
         if post["post_id"] in seen_ids:
             continue
-        if checkpoint_at is not None and _naive_utc(post["taken_at"]) <= checkpoint_at:
-            continue
+        if checkpoint_at is not None:
+            post_at = _naive_utc(post["taken_at"])
+            if post_at < checkpoint_at:
+                continue
+            if post_at == checkpoint_at and (
+                checkpoint_id is None or post["post_id"] <= checkpoint_id
+            ):
+                continue
         new_posts.append(post)
-    return sorted(new_posts, key=lambda post: post["taken_at"])
+    return sorted(new_posts, key=lambda post: (post["taken_at"], post["post_id"]))
 
 
 def _save_checkpoint(
@@ -155,7 +162,12 @@ def process_club_posts(
         for model in (Event, ArchivedEvent)
         for (post_id,) in db.session.query(model.post_id).filter(model.post_id.in_(recent_ids))
     }
-    new_posts = select_new_posts(recent, checkpoint.last_post_at if checkpoint else None, seen_ids)
+    new_posts = select_new_posts(
+        recent,
+        checkpoint.last_post_at if checkpoint else None,
+        seen_ids,
+        checkpoint.last_post_id if checkpoint else None,
+    )
 
     events: list[Event] = []
     not_events = past_events = undated_events = duplicate_events = 0

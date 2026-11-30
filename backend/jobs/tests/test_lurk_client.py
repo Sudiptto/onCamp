@@ -71,6 +71,14 @@ def test_user_posts_uses_username_and_records_one_credit(client, monkeypatch):
     assert client.credits_remaining == 49999
 
 
+def test_user_posts_passes_pagination_cursor(client, monkeypatch):
+    calls = fake_get(monkeypatch, [FakeResponse(200, {
+        "success": True, "posts": [], "credits_charged": 1,
+    })])
+    client.get_user_posts("hunter_bsa", after="next")
+    assert calls[0]["params"] == {"username": "hunter_bsa", "first": 12, "after": "next"}
+
+
 def test_retries_rate_limit_then_records_only_platform_charges(client, sleeps, monkeypatch):
     fake_get(monkeypatch, [
         FakeResponse(429, {"success": False, "code": "rate_limited", "error": "slow down", "credits_charged": 0}),

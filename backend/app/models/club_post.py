@@ -15,5 +15,5 @@ class ClubPostCheckpoint(db.Model):
     # Newest post already processed. Empty until a club has had at least one post processed.
     last_post_id = db.Column(db.String(255), nullable=True)
     last_post_at = db.Column(db.DateTime, nullable=True)  # naive UTC
-    # When the last scan of this club finished; drives the "scan active clubs every 2 days" schedule.
+    # When the last scan of this club finished; used by the standalone post-scan schedule.
     checked_at = db.Column(db.DateTime, nullable=False)  # naive UTC

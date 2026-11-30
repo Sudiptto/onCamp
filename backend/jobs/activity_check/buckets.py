@@ -2,7 +2,7 @@
 
 ACTIVE_WINDOW_DAYS = 90
 ARCHIVE_AFTER_DAYS = 730  # no post in 2 years: moves to archived_clubs
-ACTIVE_CHECK_INTERVAL_DAYS = 2
+ACTIVE_CHECK_INTERVAL_DAYS = 3
 INACTIVE_CHECK_INTERVAL_DAYS = 180  # roughly once a semester
 
 
