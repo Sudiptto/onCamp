@@ -7,6 +7,8 @@ import pytest
 from app import create_app
 from app.extensions import db
 
+LONG_KEY = "k" * 48
+
 
 def test_root_env_is_loaded_before_database_config(monkeypatch):
     config_path = Path(__file__).resolve().parents[1] / "app" / "config.py"
@@ -28,7 +30,7 @@ def test_production_requires_a_database_url(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     with pytest.raises(RuntimeError, match="DATABASE_URL must be set"):
-        create_app({"SECRET_KEY": "test-key"})
+        create_app({"SECRET_KEY": LONG_KEY})
 
 
 def test_production_does_not_create_tables_on_startup(monkeypatch):
@@ -37,7 +39,7 @@ def test_production_does_not_create_tables_on_startup(monkeypatch):
     monkeypatch.setattr(db, "create_all", lambda: pytest.fail("unexpected schema creation"))
 
     app = create_app({
-        "SECRET_KEY": "test-key",
+        "SECRET_KEY": LONG_KEY,
         "SQLALCHEMY_DATABASE_URI": "sqlite://",
         "RATELIMIT_ENABLED": False,
     })

@@ -1,4 +1,5 @@
 import os
+import secrets
 from datetime import timedelta
 from pathlib import Path
 
@@ -7,8 +8,15 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
+# Flask signs the session cookie with SECRET_KEY, so anyone who knows the key can make a
+# cookie that says they are any user. With no key set we make a random one for this process
+# instead of falling back to a fixed string that is public in this repo. Dev sessions just
+# reset when the server restarts.
+MIN_SECRET_KEY_LENGTH = 32
+
+
 class BaseConfig:
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
+    SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
     DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
     SQLALCHEMY_DATABASE_URI = os.getenv(
         "DATABASE_URL",
@@ -21,6 +29,10 @@ class BaseConfig:
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "0") == "1"
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
+
+    # Biggest request body we read. Our JSON bodies are a few KB at most (a Google
+    # credential is under 4 KB), so anything bigger gets a 413 before it is parsed.
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(64 * 1024)))
 
     # Client ID from the Google Cloud Console. Tokens made for any other app get rejected.
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
@@ -53,5 +65,11 @@ config = {
 
 
 def get_config():
+    # An unknown APP_ENV ("prod", "Production", a typo) used to fall back to development
+    # quietly: debug on, no Secure cookie, and no production checks. Refuse to start instead.
     environment = os.getenv("APP_ENV", "development")
-    return config.get(environment, config["default"])
+    if environment not in config:
+        raise RuntimeError(
+            f"Unknown APP_ENV {environment!r}. Use one of: {', '.join(sorted(config))}."
+        )
+    return config[environment]
