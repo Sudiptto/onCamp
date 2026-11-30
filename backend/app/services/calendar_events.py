@@ -1,15 +1,23 @@
 """Database-backed calendar queries and response formatting."""
 
-from datetime import datetime, time, timedelta
+import time
+from datetime import datetime, timedelta
+from datetime import time as day_time
 from urllib.parse import quote, urlsplit
 
-from sqlalchemy import and_, or_
+from flask import current_app, has_app_context
+from sqlalchemy import and_, or_, select
 
-from app.models import ArchivedEvent, Club, Event
+from app.college_config import get_college_config
+from app.models import ArchivedEvent, Club, College, Event
 from app.services.event_archive import campus_now
 
 RANGES = {"1w": 7, "2w": 14, "1m": 30, "semester": 120, "all": None}
 ARCHIVE_DAYS = 120
+
+# (range_key, club_id, include_past) -> (monotonic time, formatted events)
+_EVENTS_CACHE = {}
+EVENTS_CACHE_MAX_KEYS = 256
 
 
 def safe_link(url):
@@ -44,15 +52,53 @@ def _format_event(event, club):
     }
 
 
+def _cache_seconds():
+    if not has_app_context():
+        return 0
+    return current_app.config.get("EVENTS_CACHE_SECONDS", 0)
+
+
 def get_calendar_events(range_key="all", club_id=None, include_past=False, now=None):
-    """Return dated events in campus time; include finished events only for the archive."""
+    """Return dated events in campus time; include finished events only for the archive.
+
+    Results are reused for EVENTS_CACHE_SECONDS. Every visitor gets the same list (the
+    signed-out limit is applied afterwards in routes.py), so caching it leaks nothing between
+    users. The cache is per worker process and bounded, so odd club_ids can't grow it forever.
+    """
+    ttl = _cache_seconds()
+    if now is not None or ttl <= 0:
+        return _query_calendar_events(range_key, club_id, include_past, now)
+
+    key = (range_key, club_id, include_past)
+    hit = _EVENTS_CACHE.get(key)
+    current = time.monotonic()
+    if hit is not None and current - hit[0] < ttl:
+        return list(hit[1])
+
+    events = _query_calendar_events(range_key, club_id, include_past, now)
+    if len(_EVENTS_CACHE) >= EVENTS_CACHE_MAX_KEYS:
+        _EVENTS_CACHE.clear()
+    _EVENTS_CACHE[key] = (current, events)
+    return list(events)
+
+
+def _query_calendar_events(range_key, club_id, include_past, now):
     local_now = campus_now(now)
     today = local_now.date()
-    start_of_today = datetime.combine(today, time.min)
+    start_of_today = datetime.combine(today, day_time.min)
+    # Only this deployment's college. Without it a second college's events would show up here,
+    # and filtering on college_id lets Postgres use ix_events_college_start.
+    college_id = (
+        select(College.id)
+        .where(College.key == get_college_config()["college_key"])
+        .scalar_subquery()
+    )
 
     def query_events(model):
         query = model.query.join(Club, model.club_id == Club.id).filter(
-            model.start_time.isnot(None), Club.is_active.is_(True)
+            model.college_id == college_id,
+            model.start_time.isnot(None),
+            Club.is_active.is_(True),
         )
         if club_id is not None:
             query = query.filter(model.club_id == club_id)
