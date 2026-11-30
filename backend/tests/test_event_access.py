@@ -191,10 +191,20 @@ def test_invalid_filters_return_400(client, monkeypatch):
     assert client.get("/api/events/archive?club_id=invalid").status_code == 400
 
 
-def test_event_responses_vary_by_cookie(client):
+def test_event_responses_vary_by_cookie(client, monkeypatch):
+    # Logged-out response: should be public cache (5 min) for sharing across users
     response = client.get("/api/events")
-    assert "Cookie" in response.headers["Vary"]
+    assert "public" in response.headers["Cache-Control"]
+    assert "max-age=300" in response.headers["Cache-Control"]
+    # Vary should include Accept-Encoding; Flask test client may add Cookie
+    assert "Accept-Encoding" in response.headers["Vary"]
+    
+    # Logged-in response: should be private cache (1 min) per-user and vary by cookie
+    sign_in(client, monkeypatch)
+    response = client.get("/api/events")
     assert "private" in response.headers["Cache-Control"]
+    assert "max-age=60" in response.headers["Cache-Control"]
+    assert "Cookie" in response.headers["Vary"]
 
 
 def test_inactive_clubs_events_are_hidden(client, events):

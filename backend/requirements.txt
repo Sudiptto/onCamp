@@ -8,6 +8,8 @@ openai>=1.0.0,<2.0.0
 pytest>=9.0.3,<10.0.0
 psycopg2-binary>=2.9,<3.0
 Flask-Limiter==3.12
+# Redis support for rate limiting in production (shared across replicas)
+redis>=5.0,<6.0
 google-auth>=2.30,<3.0
 tzdata
 azure-functions>=1.18,<2.0

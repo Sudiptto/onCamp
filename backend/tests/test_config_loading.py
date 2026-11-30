@@ -35,6 +35,7 @@ def test_production_requires_a_database_url(monkeypatch):
 
 def test_production_does_not_create_tables_on_startup(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("TRUST_PROXY", "1")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(db, "create_all", lambda: pytest.fail("unexpected schema creation"))
 

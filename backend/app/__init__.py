@@ -44,16 +44,20 @@ def create_app(config_overrides: dict | None = None) -> Flask:
         raise RuntimeError("DATABASE_URL must be set in production.")
 
     if os.getenv("APP_ENV") == "production":
-        # These can't be checked from code, so say so loudly in the logs instead.
+        # TRUST_PROXY is critical: without it, everyone shares the same IP behind Azure ingress,
+        # making rate limiting ineffective (one user blocks everyone) and creating a DoS vector.
         if os.getenv("TRUST_PROXY") != "1":
-            logging.getLogger(__name__).warning(
-                "TRUST_PROXY is not 1. Behind Azure ingress every visitor then shares one IP, "
-                "so one client hitting the rate limit blocks everyone."
+            raise RuntimeError(
+                "TRUST_PROXY must be set to '1' in production. Without it, every visitor "
+                "appears as the same IP (Azure ingress), making rate limiting ineffective "
+                "and turning it into a self-inflicted DoS attack."
             )
+        # Rate limiting must use a shared backend in production, not in-process memory.
         if app.config.get("RATELIMIT_STORAGE_URI", "").startswith("memory://"):
             logging.getLogger(__name__).warning(
                 "Rate limits are kept in process memory. They reset on restart and each "
-                "replica counts separately. Set RATELIMIT_STORAGE_URI to redis:// to share them."
+                "replica counts separately. For production, set RATELIMIT_STORAGE_URI to "
+                "redis:// (or similar) to share limits across all replicas."
             )
 
     db.init_app(app)

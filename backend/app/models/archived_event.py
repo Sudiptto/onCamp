@@ -20,3 +20,8 @@ class ArchivedEvent(db.Model):
     source_url = db.Column(db.String(500), nullable=True)
     created_at = db.Column(db.DateTime, nullable=True)  # when it was first added to events
     archived_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+
+    __table_args__ = (
+        # Speed up archive queries by college and time range (see calendar_events.py)
+        db.Index("ix_archived_events_college_start", college_id, start_time),
+    )
