@@ -2,9 +2,9 @@ import { daysUntil, toISODate } from './dates.js'
 
 export const QUICK_FILTERS = [
   { id: 'all', label: 'All' },
-  { id: 'food', label: 'Free Food' },
+  { id: 'food', label: 'Free food' },
   { id: 'today', label: 'Today' },
-  { id: 'week', label: 'This Week' },
+  { id: 'week', label: 'This week' },
   { id: 'tonight', label: 'Tonight' },
 ]
 

@@ -43,19 +43,16 @@ function EventCard({ event, today, selected, saved, onSelect, onToggleSave }) {
       <button type="button" className="event-select" onClick={() => onSelect(event.date)}>
         <ClubMark name={event.club_name} src={event.club_pfp} />
         <span>
-          <span className="event-kicker">
-            {formatLongDate(event.date)}
-            <span className="when-badge">{relativeDayLabel(event.date, today)}</span>
-            {event.free_food && <span className="food-badge">Free food</span>}
-          </span>
+          <span className="event-kicker">{event.club_name}</span>
           <strong>{event.event_name}</strong>
           <span className="event-when">{formatTimeRange(event.start_time, event.end_time)}</span>
           <span className="event-where">{event.location || 'Location not specified'}</span>
+          {event.free_food && <span className="food-badge">Free food</span>}
         </span>
       </button>
       <div className="event-links">
-        <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">
-          {event.club_name}
+        <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer" aria-label={`${event.club_name} on Instagram`}>
+          Instagram
         </a>
         {safeHttpUrl(event.post_link) && (
           <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">
@@ -358,9 +355,13 @@ export default function App() {
     <div className="page">
       <header className="masthead">
         <div className="masthead-inner">
-          <p className="eyebrow">Hunter College</p>
-          <h1>onCamp</h1>
-          <p className="lede"><strong>Where Campus Happens</strong></p>
+          <div className="masthead-brand">
+            <h1>onCamp</h1>
+            <p className="lede">Every Hunter club event, straight from Instagram</p>
+          </div>
+          <div className="masthead-account">
+            <AccountMenu onSignIn={() => openSignIn()} />
+          </div>
           {stats && (
             <ul className="site-stats" aria-label="onCamp at a glance">
               <li className="site-stats-action">
@@ -374,9 +375,6 @@ export default function App() {
               )}
             </ul>
           )}
-          <div className="masthead-account">
-            <AccountMenu onSignIn={() => openSignIn()} />
-          </div>
         </div>
       </header>
 
@@ -581,7 +579,10 @@ export default function App() {
               <div className="schedule-list">
                 {scheduleDays.map((day) => (
                   <section key={day.date} className="schedule-day" aria-label={formatLongDate(day.date)}>
-                    <h3>{formatLongDate(day.date)}</h3>
+                    <h3>
+                      {formatLongDate(day.date)}
+                      <span className="day-relative">{relativeDayLabel(day.date, today)}</span>
+                    </h3>
                     {day.events.map((event) => (
                       <EventCard
                         key={event.event_id}
