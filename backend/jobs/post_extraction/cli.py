@@ -76,6 +76,7 @@ def scan_club(club: Club, client: LurkClient, count: int, now: datetime) -> dict
             else ""
         )
         + (f" | flyer errors {result['flyer_errors']}" if result["flyer_errors"] else "")
+        + (f" | possible flyer mismatches {result['flyer_mismatches']}" if result["flyer_mismatches"] else "")
     )
     for event in result["events"]:
         _show(event)

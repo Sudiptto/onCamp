@@ -13,8 +13,8 @@ How it fits in:
    zxing-cpp (free, exact, and more reliable than asking an LLM to read a QR), shrinks
    each image, and asks a cheap vision model for the same fields as the caption prompt plus
    `is_flyer`. Providers are tried in order until one answers.
-4. merge_flyer_details() keeps everything the caption already had and only fills gaps,
-   so a vision mistake can't overwrite a detail the club typed out.
+4. Caption/flyer conflicts are logged for review. merge_flyer_details() keeps everything
+   the caption already had and only fills gaps.
 
 Vision failures never block the club's scan: the caption result is used, as before.
 
@@ -152,16 +152,29 @@ def download_image(url: str, allowed_hosts: tuple[str, ...] | None = None) -> by
     Pass allowed_hosts=() to skip the host check (local CLI use only).
     """
     hosts = _allowed_hosts() if allowed_hosts is None else allowed_hosts
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
-    if parts.scheme != "https":
-        raise ExtractionError(f"refusing non-https image URL: {url[:80]}")
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError as exc:
+        raise ExtractionError("invalid image URL") from exc
+    if parts.scheme != "https" or not host or parts.username is not None or parts.password is not None:
+        raise ExtractionError("refusing invalid or non-https image URL")
+    if port not in (None, 443):
+        raise ExtractionError("refusing image URL with non-https port")
     if hosts and not any(host == h or host.endswith("." + h) for h in hosts):
         raise ExtractionError(f"image host {host!r} is not in the allowed list")
     try:
         with requests.get(url, timeout=DOWNLOAD_TIMEOUT, stream=True, allow_redirects=False) as response:
+            if 300 <= response.status_code < 400:
+                raise ExtractionError("image redirects are not allowed")
             response.raise_for_status()
-            declared = int(response.headers.get("Content-Length") or 0)
+            try:
+                declared = int(response.headers.get("Content-Length") or 0)
+            except ValueError as exc:
+                raise ExtractionError("invalid image Content-Length") from exc
+            if declared < 0:
+                raise ExtractionError("invalid image Content-Length")
             if declared > MAX_IMAGE_BYTES:
                 raise ExtractionError(f"image is {declared} bytes, over the limit")
             data = bytearray()
@@ -171,7 +184,7 @@ def download_image(url: str, allowed_hosts: tuple[str, ...] | None = None) -> by
                     raise ExtractionError("image is over the size limit")
             return bytes(data)
     except requests.RequestException as exc:
-        raise ExtractionError(f"image download failed: {exc}") from exc
+        raise ExtractionError(f"image download failed ({type(exc).__name__})") from exc
 
 
 def load_image(data: bytes) -> Image.Image:
@@ -219,6 +232,7 @@ def to_data_url(image: Image.Image) -> str:
     model provider's servers may be refused by the CDN.
     """
     image = image.copy()
+    image.info.clear()
     image.thumbnail((SEND_MAX_SIDE, SEND_MAX_SIDE))
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=85, optimize=True)
@@ -270,13 +284,15 @@ def ask_vision_model(
             **options,
         )
     except Exception as exc:
-        raise ExtractionError(f"{provider.name} vision request failed: {exc}") from exc
+        raise ExtractionError(f"{provider.name} vision request failed ({type(exc).__name__})") from exc
     usage = getattr(response, "usage", None)
     logger.info(
         "Flyer vision usage provider=%s model=%s images=%s prompt_tokens=%s completion_tokens=%s",
         provider.name, provider.model, len(data_urls),
         getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None),
     )
+    if not response.choices:
+        raise ExtractionError(f"{provider.name} vision response has no choices")
     return response.choices[0].message.content or ""
 
 
@@ -339,6 +355,7 @@ def read_post_flyer(
         return None
     providers = vision_providers() if providers is None else providers
     if not providers:
+        logger.warning("Flyer vision enabled but no provider is configured")
         return None
     images = []
     for url in post_image_urls(post):
@@ -358,6 +375,25 @@ def read_post_flyer(
 
 def _links(codes: list[str]) -> list[str]:
     return [code for code in codes if code.lower().startswith(("https://", "http://"))]
+
+
+def flyer_mismatches(details: dict[str, Any], flyer: dict[str, Any] | None) -> list[str]:
+    """Fields with independently extracted, conflicting caption and flyer values."""
+    if not flyer or not flyer.get("is_flyer") or not flyer.get("is_event"):
+        return []
+    conflicts = []
+    for field in ("start_time", "end_time"):
+        caption_time, flyer_time = details.get(field), flyer.get(field)
+        if caption_time and flyer_time:
+            if caption_time.date() != flyer_time.date() or (
+                not _is_date_only(caption_time) and not _is_date_only(flyer_time) and caption_time != flyer_time
+            ):
+                conflicts.append(field)
+    caption_location, flyer_location = details.get("location"), flyer.get("location")
+    if caption_location and flyer_location:
+        if " ".join(caption_location.casefold().split()) != " ".join(flyer_location.casefold().split()):
+            conflicts.append("location")
+    return conflicts
 
 
 def merge_flyer_details(details: dict[str, Any], flyer: dict[str, Any] | None) -> dict[str, Any]:
@@ -384,7 +420,11 @@ def merge_flyer_details(details: dict[str, Any], flyer: dict[str, Any] | None) -
         merged["start_time"] = flyer_start
     elif _is_date_only(caption_start) and flyer_start and flyer_start.date() == caption_start.date():
         merged["start_time"] = flyer_start
-    merged["end_time"] = details.get("end_time") or flyer.get("end_time")
+    same_start = not caption_start or not flyer_start or (
+        caption_start.date() == flyer_start.date()
+        and (_is_date_only(caption_start) or _is_date_only(flyer_start) or caption_start == flyer_start)
+    )
+    merged["end_time"] = details.get("end_time") or (flyer.get("end_time") if same_start else None)
     if merged["start_time"] and merged["end_time"] and merged["end_time"] < merged["start_time"]:
         merged["end_time"] = None
     merged["has_free_food"] = bool(details.get("has_free_food") or flyer.get("has_free_food"))

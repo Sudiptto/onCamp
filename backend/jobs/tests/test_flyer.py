@@ -22,6 +22,7 @@ from jobs.post_extraction.flyer import (
     VisionProvider,
     decode_codes,
     download_image,
+    flyer_mismatches,
     load_image,
     merge_flyer_details,
     needs_flyer_read,
@@ -154,12 +155,24 @@ def test_to_data_url_shrinks_and_reencodes_as_jpeg():
     assert max(sent.size) == flyer.SEND_MAX_SIDE
 
 
+def test_to_data_url_drops_image_metadata():
+    import base64
+    import io
+    from PIL import Image
+
+    image = make_photo()
+    image.info["exif"] = b"private metadata"
+    data = base64.b64decode(to_data_url(image).split(",", 1)[1])
+    with Image.open(io.BytesIO(data)) as sent:
+        assert "exif" not in sent.info
+
+
 # ---------------------------------------------------------------- downloads
 
 
 class FakeResponse:
     def __init__(self, body=b"img", headers=None, status=200):
-        self.body, self.headers, self.status = body, headers or {}, status
+        self.body, self.headers, self.status_code = body, headers or {}, status
 
     def __enter__(self):
         return self
@@ -168,8 +181,8 @@ class FakeResponse:
         return False
 
     def raise_for_status(self):
-        if self.status >= 400:
-            raise requests.HTTPError(f"{self.status}")
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code}")
 
     def iter_content(self, size):
         for start in range(0, len(self.body), size):
@@ -206,6 +219,41 @@ def test_download_size_limit_and_http_errors(monkeypatch):
     monkeypatch.setattr(flyer.requests, "get", lambda url, **kw: FakeResponse(status=403))
     with pytest.raises(ExtractionError, match="download failed"):
         download_image(CDN)
+
+
+@pytest.mark.parametrize("url", [
+    "https://user:password@cdninstagram.com/image",
+    "https://cdninstagram.com:8443/image",
+    "https://cdninstagram.com:invalid/image",
+])
+def test_download_rejects_unsafe_urls_before_request(monkeypatch, url):
+    def never(*args, **kwargs):
+        raise AssertionError("request should not be made")
+
+    monkeypatch.setattr(flyer.requests, "get", never)
+    with pytest.raises(ExtractionError):
+        download_image(url)
+
+
+@pytest.mark.parametrize("response", [
+    FakeResponse(status=302),
+    FakeResponse(headers={"Content-Length": "invalid"}),
+    FakeResponse(headers={"Content-Length": "-1"}),
+])
+def test_download_rejects_redirects_and_invalid_lengths(monkeypatch, response):
+    monkeypatch.setattr(flyer.requests, "get", lambda *args, **kwargs: response)
+    with pytest.raises(ExtractionError):
+        download_image(CDN)
+
+
+def test_download_error_does_not_expose_signed_url(monkeypatch):
+    def fail(url, **kwargs):
+        raise requests.ConnectionError(url)
+
+    monkeypatch.setattr(flyer.requests, "get", fail)
+    with pytest.raises(ExtractionError) as error:
+        download_image(CDN + "?secret=signed")
+    assert "secret" not in str(error.value)
 
 
 # ---------------------------------------------------------------- when to read a flyer
@@ -311,6 +359,21 @@ def test_merge_ignores_flyer_time_on_a_different_day():
     merged = merge_flyer_details(details, {**parse_flyer_response(flyer_answer()), "qr_codes": []})
     assert merged["start_time"] == datetime(2026, 12, 4)
     assert merged["end_time"] is None  # flyer's end (Dec 3) would be before the start
+
+
+def test_mismatched_flyer_dates_are_flagged_and_end_time_not_mixed():
+    details = caption_details(start_time=datetime(2026, 12, 2, 16), location=None)
+    flyer_details = parse_flyer_response(flyer_answer())
+    assert flyer_mismatches(details, flyer_details) == ["start_time"]
+    merged = merge_flyer_details(details, flyer_details)
+    assert merged["start_time"] == datetime(2026, 12, 2, 16)
+    assert merged["end_time"] is None
+
+
+def test_mismatch_ignores_date_only_precision_but_reports_location():
+    details = caption_details(start_time=datetime(2026, 12, 3), location="Room 1")
+    flyer_details = parse_flyer_response(flyer_answer())
+    assert flyer_mismatches(details, flyer_details) == ["location"]
 
 
 def test_merge_not_a_flyer_changes_nothing():
@@ -528,6 +591,18 @@ def test_complete_caption_never_calls_vision(club):
     process_club_posts(club, raw_posts(("1", 1_795_900_000, "all details", CDN)), 5,
                        extractor=complete, now=NOW, flyer_reader=reader)
     assert reader.calls == []
+
+
+def test_pipeline_reports_caption_flyer_mismatch(club, caplog):
+    reader = fake_flyer_reader()
+    extractor = lambda *args: caption_details(start_time=datetime(2026, 12, 2, 16), location=None)
+    result = process_club_posts(club, raw_posts(("1", 1_795_900_000, "all details", CDN)), 5,
+                                extractor=extractor, now=NOW, flyer_reader=reader)
+    assert result["flyer_mismatches"] == 1
+    assert "Possible caption/flyer mismatch for post 1: start_time" in caplog.text
+    event = Event.query.one()
+    assert event.start_time == datetime(2026, 12, 2, 16)
+    assert event.end_time is None
 
 
 def test_not_a_flyer_photo_is_still_not_an_event(club):

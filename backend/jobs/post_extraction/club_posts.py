@@ -36,7 +36,7 @@ from jobs.post_extraction.ai import (
     find_google_form_url,
     judge_same_event_with_deepseek,
 )
-from jobs.post_extraction.flyer import merge_flyer_details, needs_flyer_read, read_post_flyer
+from jobs.post_extraction.flyer import flyer_mismatches, merge_flyer_details, needs_flyer_read, read_post_flyer
 from jobs.post_extraction.posts import extract_recent_posts
 
 logger = logging.getLogger(__name__)
@@ -167,6 +167,10 @@ def _with_flyer(post, details, club, college, posted_at, read_flyer, counts):
     counts["flyer_reads"] += 1
     if flyer.get("is_flyer"):
         counts["flyers_used"] += 1
+    conflicts = flyer_mismatches(details, flyer)
+    if conflicts:
+        counts["flyer_mismatches"] += 1
+        logger.warning("Possible caption/flyer mismatch for post %s: %s", post["post_id"], ", ".join(conflicts))
     return merge_flyer_details(details, flyer)
 
 
@@ -210,7 +214,7 @@ def process_club_posts(
     judge = duplicate_judge or judge_same_event_with_deepseek
     read_flyer = flyer_reader or read_post_flyer
     ai_counts = {"ai_checks": 0, "ai_duplicates": 0}
-    flyer_counts = {"flyer_reads": 0, "flyers_used": 0, "flyer_errors": 0}
+    flyer_counts = {"flyer_reads": 0, "flyers_used": 0, "flyer_errors": 0, "flyer_mismatches": 0}
     error = None
     for post in new_posts:
         posted_at = _naive_utc(post["taken_at"])
