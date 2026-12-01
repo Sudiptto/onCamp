@@ -199,14 +199,17 @@ def _session_title(club: Club, title: str, start_time: datetime) -> str:
 
 def _record_cohosts(club: Club, post_ids: list[str]) -> None:
     """If a post is already saved under another club it's a collab, so add this club as co-host."""
+    ids = [post_id for post_id in post_ids if post_id]
     try:
         shared = {
             post_id
             for model in (Event, ArchivedEvent)
             for (post_id,) in db.session.query(model.post_id).filter(
-                model.post_id.in_(post_ids), model.club_id != club.id
+                model.post_id.in_(ids), model.club_id != club.id
             )
         }
+        if not shared:
+            return
         for post_id in sorted(shared):
             if db.session.get(EventCohost, (post_id, club.id)) is None:
                 db.session.add(EventCohost(post_id=post_id, club_id=club.id))
@@ -270,6 +273,7 @@ def process_club_posts(
     college = db.session.get(College, club.college_id)
     recent = extract_recent_posts(raw_medias, count)
     recent_ids = [post["post_id"] for post in recent]
+    _record_cohosts(club, recent_ids)
 
     checkpoint = ClubPostCheckpoint.query.filter_by(club_id=club.id).first()
     seen_ids = {
@@ -325,7 +329,7 @@ def process_club_posts(
                 club_id=club.id,
                 college_id=club.college_id,
                 post_id=post["post_id"],
-                title=details["title"],
+                title=_session_title(club, details["title"], details["start_time"]),
                 description=details["description"],
                 start_time=details["start_time"],
                 end_time=details["end_time"],
