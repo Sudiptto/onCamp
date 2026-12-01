@@ -15,20 +15,35 @@ How the schedule fits together (this is the hard part of the cron job):
    is skipped, and anything it adds (like the room) is copied onto the original. If the
    title check finds nothing but the club has other events that day, DeepSeek decides
    (duplicate_prompt.md). If it fails, the post is kept as a new event.
+   A clearly different start time or room also keeps it, whatever the AI says.
 6. If the caption leaves out the date, time, place, or doesn't look like an event at all,
    and the post has an image, a cheap vision model reads the flyer (flyer.py) and fills the
    gaps. QR codes on the flyer are decoded locally. If vision fails the caption result is
    used, so a flaky vision provider never stalls a club's scan.
+7. Co-hosts that post separately all get saved, matcher.py decides later which ones show as one card. A collab post
+   has one post id on both accounts, so we just record the second club as a co-host.
 """
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.extensions import db
-from app.models import ArchivedEvent, Club, ClubActivity, ClubPostCheckpoint, College, Event
+from app.models import (
+    ArchivedEvent,
+    Club,
+    ClubActivity,
+    ClubPostCheckpoint,
+    College,
+    Event,
+    EventCohost,
+)
 from app.services.event_archive import campus_now, event_has_passed
-from app.services.event_dedupe import fill_missing_fields
+from app.services.event_dedupe import fill_missing_fields, titles_match
+from app.services.event_matching import EventFacts, conflict, times_conflict
 from jobs.activity_check.buckets import ACTIVE_CHECK_INTERVAL_DAYS
 from jobs.post_extraction.ai import (
     ExtractionError,
@@ -119,15 +134,40 @@ def _save_checkpoint(
     return checkpoint
 
 
+# the time we add to a title when a club has two sessions with the same name in one day
+_SESSION_SUFFIX = re.compile(r" \(\d{1,2}(?::\d\d)? [AP]M\)$")
+
+
+def _facts(club: Club, key: str, source: Any) -> EventFacts:
+    # works for the extracted dict or an Event row
+    get = source.get if isinstance(source, dict) else lambda name: getattr(source, name)
+    return EventFacts(
+        key=key,
+        club_id=club.id,
+        title=_SESSION_SUFFIX.sub("", get("title")),
+        start_time=get("start_time"),
+        end_time=get("end_time"),
+        location=get("location"),
+    )
+
+
 def _find_original(club: Club, details: dict[str, Any], caption: str, judge: Any, counts: dict[str, int]):
     # Title check first since it's free. Only ask the AI if the club has other events that day.
-    original = Event.find_duplicate(club.id, details["title"], details["start_time"])
-    if original is not None:
-        return original
-
     candidates = Event.same_day_events(club.id, details["start_time"])
     if not candidates:
         return None
+    new = _facts(club, "new", details)
+    same_name = [
+        event for event in candidates
+        if titles_match(_SESSION_SUFFIX.sub("", event.title), new.title)
+    ]
+    for event in same_name:
+        # "Tabling" at 11 and "Tabling" at 4 are two sessions, not a reminder
+        if not times_conflict(_facts(club, "old", event), new):
+            return event
+    if same_name:
+        return None
+
     counts["ai_checks"] += 1
     try:
         chosen_id = judge({**details, "caption": caption}, candidates)
@@ -136,9 +176,45 @@ def _find_original(club: Club, details: dict[str, Any], caption: str, judge: Any
         logger.warning("Duplicate check skipped for %r: %s", details["title"], exc)
         return None
     original = next((event for event in candidates if event.id == chosen_id), None)
-    if original is not None:
-        counts["ai_duplicates"] += 1
+    if original is None:
+        return None
+    reason = conflict(_facts(club, "old", original), new)
+    # a reworded reminder might drop "Part 2", so only time and place can overrule the AI here
+    if reason in ("different start time", "different place"):
+        logger.warning("Kept %r as its own event despite the AI match: %s", details["title"], reason)
+        return None
+    counts["ai_duplicates"] += 1
     return original
+
+
+def _session_title(club: Club, title: str, start_time: datetime) -> str:
+    # the database only allows one title per club per day, so add the time to the second one
+    taken = {event.title.lower() for event in Event.same_day_events(club.id, start_time)}
+    if title.lower() not in taken:
+        return title
+    clock = start_time.strftime("%I:%M %p").lstrip("0")
+    suffix = f" ({clock})"
+    return title[: 255 - len(suffix)] + suffix
+
+
+def _record_cohosts(club: Club, post_ids: list[str]) -> None:
+    """If a post is already saved under another club it's a collab, so add this club as co-host."""
+    try:
+        shared = {
+            post_id
+            for model in (Event, ArchivedEvent)
+            for (post_id,) in db.session.query(model.post_id).filter(
+                model.post_id.in_(post_ids), model.club_id != club.id
+            )
+        }
+        for post_id in sorted(shared):
+            if db.session.get(EventCohost, (post_id, club.id)) is None:
+                db.session.add(EventCohost(post_id=post_id, club_id=club.id))
+        db.session.commit()
+    except SQLAlchemyError:
+        # probably the table isn't created yet, don't stop the scan over it
+        db.session.rollback()
+        logger.warning("Could not record co-hosts for club %s", club.id, exc_info=True)
 
 
 def _add_missing_time(original: Event, start_time: datetime) -> None:

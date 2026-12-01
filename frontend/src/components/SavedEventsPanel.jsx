@@ -1,5 +1,5 @@
 import { formatLongDate } from '../dates'
-import { sortEvents } from '../filters'
+import { hostLabel, sortEvents } from '../filters.js'
 
 export default function SavedEventsPanel({ events, loading, error, onOpen, onViewAll }) {
   const preview = sortEvents(events).slice(0, 3)
@@ -26,7 +26,7 @@ export default function SavedEventsPanel({ events, loading, error, onOpen, onVie
             <li key={event.event_id}>
               <button type="button" className="saved-panel-event" onClick={() => onOpen(event)}>
                 <strong>{event.event_name}</strong>
-                <span>{formatLongDate(event.date)} · {event.club_name}</span>
+                <span>{formatLongDate(event.date)} · {hostLabel(event)}</span>
               </button>
             </li>
           ))}

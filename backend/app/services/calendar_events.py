@@ -1,5 +1,6 @@
 """Database-backed calendar queries and response formatting."""
 
+import logging
 import time
 from datetime import datetime, timedelta
 from datetime import time as day_time
@@ -7,10 +8,15 @@ from urllib.parse import quote, urlsplit
 
 from flask import current_app, has_app_context
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.college_config import get_college_config
-from app.models import ArchivedEvent, Club, College, Event
+from app.extensions import db
+from app.models import ArchivedEvent, Club, College, Event, EventCohost
 from app.services.event_archive import campus_now
+from app.services.event_groups import group_rows
+
+logger = logging.getLogger(__name__)
 
 RANGES = {"1w": 7, "2w": 14, "1m": 30, "semester": 120, "all": None}
 ARCHIVE_DAYS = 120
@@ -51,6 +57,33 @@ def _format_event(event, club):
         "location": event.location,
         "post_link": safe_link(event.source_url),
     }
+
+
+def saved_cards(event_ids):
+    """Maps each saved event id to its card and all the live event ids on that card."""
+    dates = [
+        start.date()
+        for (start,) in db.session.query(Event.start_time).filter(Event.id.in_(event_ids))
+        if start is not None
+    ]
+    if not dates:
+        return {}
+    rows = (
+        Event.query.join(Club, Event.club_id == Club.id)
+        .filter(
+            Club.is_active.is_(True),
+            or_(*[
+                and_(
+                    Event.start_time >= datetime.combine(day, day_time.min),
+                    Event.start_time < datetime.combine(day + timedelta(days=1), day_time.min),
+                )
+                for day in set(dates)
+            ]),
+        )
+        .with_entities(Event, Club)
+        .all()
+    )
+    return {event_id: (card, ids) for card, ids in group_rows(rows) for event_id in ids}
 
 
 def _cache_seconds():
@@ -95,14 +128,12 @@ def _query_calendar_events(range_key, club_id, include_past, now, include_recent
         .scalar_subquery()
     )
 
-    def query_events(model):
+    def query_events(model, belongs):
         query = model.query.join(Club, model.club_id == Club.id).filter(
-            model.college_id == college_id,
+            belongs,
             model.start_time.isnot(None),
             Club.is_active.is_(True),
         )
-        if club_id is not None:
-            query = query.filter(model.club_id == club_id)
         if include_past:
             query = query.filter(model.start_time >= start_of_today - timedelta(days=ARCHIVE_DAYS))
         elif include_recent and model is ArchivedEvent:
@@ -121,8 +152,32 @@ def _query_calendar_events(range_key, club_id, include_past, now, include_recent
                 query = query.filter(model.start_time < start_of_today + timedelta(days=days + 1))
         return query.with_entities(model, Club).all()
 
-    rows = query_events(Event)
-    if include_past or include_recent:
-        rows += query_events(ArchivedEvent)
-    rows.sort(key=lambda row: (row[0].start_time, row[0].id))
-    return [_format_event(event, club) for event, club in rows]
+    models = [Event, ArchivedEvent] if include_past or include_recent else [Event]
+    rows = [row for model in models for row in query_events(model, model.college_id == college_id)]
+
+    # A collab post gets saved under whichever club we scanned first. If that club is at another college but one of
+    # ours is on the post, show it here too.
+    shared = (
+        select(EventCohost.post_id)
+        .join(Club, Club.id == EventCohost.club_id)
+        .where(Club.college_id == college_id, Club.is_active.is_(True))
+        # the outer query joins clubs too, without this the subquery reuses that row
+        .correlate(None)
+    )
+    try:
+        extra = []
+        for model in models:
+            elsewhere = and_(model.college_id != college_id, model.post_id.in_(shared))
+            extra += query_events(model, elsewhere)
+        rows += extra
+    except SQLAlchemyError:
+        db.session.rollback()
+        logger.warning("Co-hosted events from other colleges unavailable.", exc_info=True)
+        # rollback expired the rows, load them again
+        rows = [row for model in models for row in query_events(model, model.college_id == college_id)]
+
+    cards = [card for card, _ids in group_rows(rows)]
+    # filter after grouping so clubs also get the events they co-host
+    if club_id is not None:
+        cards = [c for c in cards if any(h["club_id"] == str(club_id) for h in c.get("hosts", [c]))]
+    return cards

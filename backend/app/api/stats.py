@@ -7,8 +7,9 @@ from sqlalchemy import func
 from app.api import api_bp
 from app.api.clubs import hunter_clubs
 from app.extensions import db
-from app.models import Event, User
+from app.models import Club, Event, User
 from app.services.event_archive import campus_now
+from app.services.event_groups import group_rows
 
 # How long to reuse the numbers so page views don't hit the database every time.
 CACHE_SECONDS = 600
@@ -51,9 +52,12 @@ def _unique_people():
 def _build_stats():
     # Event times are saved on the campus clock (New York) with no timezone, so compare
     # against campus time, not the server's. Finished events can sit in the table until the
-    # next scan archives them, so filter them out here. Duplicate events can't exist: the
-    # database refuses a second event for the same club, title and day.
-    upcoming = db.session.query(Event).filter(Event.start_time >= campus_now()).count()
+    # next scan archives them, so filter them out here. Posts that show as one card only count once.
+    query = db.session.query(Event).filter(Event.start_time >= campus_now())
+    total = query.count()
+    rows = query.join(Club, Event.club_id == Club.id).filter(Club.is_active.is_(True))
+    merged_away = sum(len(ids) - 1 for _card, ids in group_rows(rows.with_entities(Event, Club).all()))
+    upcoming = total - merged_away
     return {
         # Only a rounded milestone. Never the real count, never any user info.
         "users_milestone": user_milestone(_unique_people()),

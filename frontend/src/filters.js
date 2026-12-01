@@ -95,12 +95,18 @@ export function instagramHandle(link) {
 export function summarizeClubs(events, clubs, today) {
   const info = new Map()
   for (const event of events) {
-    const row = info.get(event.club_id) ?? { pfp: event.club_pfp, link: event.club_link, upcoming: 0 }
-    if (event.date >= today) row.upcoming += 1
-    info.set(event.club_id, row)
+    for (const host of hostsOf(event)) {
+      const id = String(host.club_id)
+      const row = info.get(id) ?? { pfp: host.club_pfp, link: host.club_link, upcoming: 0 }
+      if (event.date >= today) row.upcoming += 1
+      info.set(id, row)
+    }
   }
   return clubs
-    .map((club) => ({ id: club.id, name: club.name, pfp: info.get(club.id)?.pfp ?? '', handle: instagramHandle(info.get(club.id)?.link), upcoming: info.get(club.id)?.upcoming ?? 0 }))
+    .map((club) => {
+      const row = info.get(String(club.id))
+      return { id: club.id, name: club.name, pfp: row?.pfp ?? '', handle: instagramHandle(row?.link), upcoming: row?.upcoming ?? 0 }
+    })
     .sort((a, b) => b.upcoming - a.upcoming || a.name.localeCompare(b.name))
 }
 
@@ -118,6 +124,25 @@ export function groupByDate(events) {
 // club ids are numbers on events but strings once they've been through a <select>, so compare as strings
 export const sameClub = (a, b) => String(a) === String(b)
 
+// co-hosted events have a `hosts` list, otherwise it's just the event's club
+export function hostsOf(event) {
+  if (event.hosts?.length) return event.hosts
+  const { club_id, club_name, club_link, club_pfp } = event
+  return [{ club_id, club_name, club_link, club_pfp }]
+}
+
+export const hostedBy = (event, clubId) => hostsOf(event).some((host) => sameClub(host.club_id, clubId))
+
+// "Chess Club", "Chess Club and Dance Club" or "Chess Club + 4 more"
+export function hostLabel(event) {
+  const names = hostsOf(event).map((host) => host.club_name)
+  if (names.length <= 1) return names[0]
+  if (names.length === 2) return `${names[0]} and ${names[1]}`
+  return `${names[0]} + ${names.length - 1} more`
+}
+
 export function moreFromClub(events, event, limit = 3) {
-  return events.filter((other) => sameClub(other.club_id, event.club_id) && other.event_id !== event.event_id).slice(0, limit)
+  return events
+    .filter((other) => other.event_id !== event.event_id && hostsOf(event).some((host) => hostedBy(other, host.club_id)))
+    .slice(0, limit)
 }

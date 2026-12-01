@@ -12,6 +12,7 @@ from jobs.ai.club_filter import REQUEST_TIMEOUT_SECONDS, get_model
 
 PROMPT_PATH = Path(__file__).parent / "prompt.md"
 DUPLICATE_PROMPT_PATH = Path(__file__).parent / "duplicate_prompt.md"
+SAME_EVENT_PROMPT_PATH = Path(__file__).parent / "same_event_prompt.md"
 CAMPUS_TIMEZONE = "America/New_York"
 logger = logging.getLogger(__name__)
 
@@ -188,3 +189,14 @@ def judge_same_event_with_deepseek(new_post: dict[str, Any], candidates: list[An
     if isinstance(chosen, bool) or chosen not in valid_ids:
         return None
     return chosen
+
+
+def judge_pair_with_deepseek(first: dict[str, Any], second: dict[str, Any]) -> tuple[bool, str]:
+    """Returns (same event or not, short reason) for two saved events."""
+    data = load_json_object(
+        _ask_deepseek(SAME_EVENT_PROMPT_PATH, {"event_a": first, "event_b": second})
+    )
+    # only a real true/false counts, anything else is a failed call and gets retried
+    if not isinstance(data.get("same_event"), bool):
+        raise ExtractionError("AI response must have a boolean same_event")
+    return data["same_event"], _clean_text(data.get("reason"), 500) or ""

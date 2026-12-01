@@ -1,4 +1,4 @@
-import { whenLabel } from '../filters.js'
+import { hostLabel, whenLabel } from '../filters.js'
 import ClubMark from './ClubMark'
 
 export default function EventTile({ event, now, onOpen }) {
@@ -9,7 +9,7 @@ export default function EventTile({ event, now, onOpen }) {
       <span className="tile-head">
         <ClubMark name={event.club_name} src={event.club_pfp} />
         <span className="tile-club">
-          <span className="tile-club-name">{event.club_name}</span>
+          <span className={event.hosts?.length > 1 ? 'tile-club-name is-shared' : 'tile-club-name'}>{hostLabel(event)}</span>
           <span className={soon ? 'tile-when is-soon' : 'tile-when'}>{when}</span>
         </span>
         {event.free_food && <span className="food-pill">Free food</span>}

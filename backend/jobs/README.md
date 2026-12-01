@@ -33,6 +33,43 @@ Flyer tests: `python -m pytest jobs/tests/test_flyer.py -v` runs offline. `FLYER
 
 Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
 
+## Combining posts about the same event
+
+Clubs post an event more than once, and co-hosts each post it too. After each sweep `jobs/post_extraction/matcher.py`
+asks DeepSeek about likely pairs (`same_event_prompt.md`) and saves the answers in `event_matches`. Matched events show
+as one card with every host and post.
+
+No event gets edited or deleted for this. If we're not sure, it shows twice instead of getting hidden:
+
+- Never combined, even if the AI says yes: different days, start times more than 30 minutes apart, clearly different
+  rooms, or different numbers in the title ("Part 1" and "Part 2").
+- Every pair in a group needs a "yes", so A=B and B=C doesn't combine A and C.
+- A listing with no time also needs a similar name plus the same room or a mention of the other club. If it could belong
+  to two different times, it stays on its own.
+- No answer (not asked yet, AI error, bad reply) means separate. Failed pairs get retried, max 20 calls per run.
+- Instagram collab posts (one post id on two accounts) add the second club as a co-host (`event_cohosts`) without
+  asking the AI.
+
+### Setup on an existing database
+
+Production doesn't create tables on startup. Run this once from `backend`:
+
+```
+python link_events.py --create-tables
+```
+
+Then grant access. The web app needs `SELECT` on `event_matches` and `event_cohosts`. The sweep needs `SELECT`,
+`INSERT` and `UPDATE` on `event_matches`, and `SELECT` and `INSERT` on `event_cohosts`. Until then events just show
+uncombined.
+
+### Checking and fixing matches
+
+```
+python link_events.py                        # current groups and pairs still to ask
+python link_events.py --run                  # ask now (for events already saved)
+python link_events.py --split POST_A POST_B  # keep two posts separate from now on
+```
+
 ## Semester club discovery (Azure Functions)
 
 `function_app.py` defines an Azure Functions timer trigger for `jobs.club_discovery.semester_refresh.run_semester_discovery()`. It runs at **12:00 UTC on January 5 and August 5** (`0 0 12 5 1,8 *`). This is a semester-aligned twice-yearly schedule, not an exact 180-day interval. `run_on_startup` is disabled so deploying or restarting the Function App does not unexpectedly trigger a paid discovery run.

@@ -6,6 +6,9 @@ import {
   formatClock,
   groupByDate,
   hasClockTime,
+  hostedBy,
+  hostLabel,
+  hostsOf,
   instagramHandle,
   matchesQuickFilter,
   moreFromClub,
@@ -289,4 +292,37 @@ test('more from this club leaves out the open event and other clubs, and stops a
   assert.deepEqual(moreFromClub(events, open).map((item) => item.event_id), ['a', 'b', 'c'])
   assert.deepEqual(moreFromClub(events, open, 1).map((item) => item.event_id), ['a'])
   assert.deepEqual(moreFromClub([open], open), [])
+})
+
+const cohosted = (extra = {}) => event({
+  event_id: 'co',
+  club_id: '1',
+  club_name: 'Alpha',
+  hosts: [
+    { club_id: '1', club_name: 'Alpha', club_link: 'https://www.instagram.com/alpha/', club_pfp: null },
+    { club_id: '2', club_name: 'Beta', club_link: 'https://www.instagram.com/beta/', club_pfp: null },
+  ],
+  ...extra,
+})
+
+test('an event without a hosts list is hosted by its own club', () => {
+  const solo = event({ club_id: 3, club_name: 'Solo' })
+  assert.deepEqual(hostsOf(solo).map((host) => host.club_name), ['Solo'])
+  assert.equal(hostLabel(solo), 'Solo')
+  assert.equal(hostedBy(solo, '3'), true)
+})
+
+test('co-hosted events are found under every host', () => {
+  assert.equal(hostedBy(cohosted(), '2'), true)
+  assert.equal(hostedBy(cohosted(), 3), false)
+  assert.equal(hostLabel(cohosted()), 'Alpha and Beta')
+  const five = cohosted({ hosts: [1, 2, 3, 4, 5].map((n) => ({ club_id: String(n), club_name: `Club ${n}` })) })
+  assert.equal(hostLabel(five), 'Club 1 + 4 more')
+})
+
+test('club summaries and related events count co-hosts', () => {
+  const rows = summarizeClubs([cohosted({ date: '2026-11-20' })], [{ id: '1', name: 'Alpha' }, { id: '2', name: 'Beta' }], '2026-11-18')
+  assert.deepEqual(rows.map((row) => [row.name, row.upcoming, row.handle]), [['Alpha', 1, 'alpha'], ['Beta', 1, 'beta']])
+  const other = event({ event_id: 'b-only', club_id: '2' })
+  assert.deepEqual(moreFromClub([cohosted(), other], cohosted()).map((e) => e.event_id), ['b-only'])
 })

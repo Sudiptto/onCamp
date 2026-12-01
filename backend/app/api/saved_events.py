@@ -12,12 +12,29 @@ from app.api import api_bp
 from app.api.auth_helpers import csrf_required, current_user, login_required
 from app.extensions import db
 from app.models import Event, SavedEvent
+from app.services.calendar_events import saved_cards
 
 
 def _private(response, status=200):
     # Each user gets different results from the same URL, so never cache it in a shared cache.
     response.headers["Cache-Control"] = "private, no-store"
     return response, status
+
+
+def _with_cards(saved):
+    """Swaps each save for the card it's part of now, without repeating a card."""
+    cards = saved_cards([row["event_id"] for row in saved])
+    shown, result = set(), []
+    for row in saved:
+        if row["event_id"] in cards:
+            row["calendar"] = cards[row["event_id"]][0]
+        calendar = row["calendar"]
+        if calendar is not None:
+            if calendar["event_id"] in shown:
+                continue
+            shown.add(calendar["event_id"])
+        result.append(row)
+    return result
 
 
 @api_bp.get("/saved-events")
@@ -29,7 +46,8 @@ def list_saved_events():
         .order_by(Event.start_time, Event.id)
         .all()
     )
-    return _private(jsonify({"count": len(rows), "saved_events": [row.to_dict() for row in rows]}))
+    saved = _with_cards([row.to_dict() for row in rows])
+    return _private(jsonify({"count": len(saved), "saved_events": saved}))
 
 
 @api_bp.post("/saved-events")
@@ -71,8 +89,14 @@ def save_event():
 @login_required
 @csrf_required
 def unsave_event(event_id):
+    user_id = current_user().id
+    # a card can be several events, so remove the save from all of them
+    cards = saved_cards([event_id])
+    event_ids = cards[event_id][1] if event_id in cards else [event_id]
     # Filtering on the session's user id is what stops one user from removing another's save.
-    SavedEvent.query.filter_by(user_id=current_user().id, event_id=event_id).delete()
+    SavedEvent.query.filter(
+        SavedEvent.user_id == user_id, SavedEvent.event_id.in_(event_ids)
+    ).delete(synchronize_session=False)
     db.session.commit()
     # Deleting something that isn't saved is not an error: the end state is what was asked for.
     return "", 204
