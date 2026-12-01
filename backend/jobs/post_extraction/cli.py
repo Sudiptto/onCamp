@@ -2,7 +2,7 @@
 
 This is the cron entry point for the post step. Each run:
   1. moves events that already happened into archived_events,
-  2. picks the clubs to scan (active clubs not scanned in the last 2 days, or the
+  2. picks the clubs to scan (active clubs not scanned in the last 3 days, or the
      clubs named with --username),
   3. fetches each club's newest posts, skips ones already checkpointed, asks the AI
      about the rest and stores only upcoming events.
@@ -70,6 +70,13 @@ def scan_club(club: Club, client: LurkClient, count: int, now: datetime) -> dict
             if result["ai_duplicate_checks"]
             else ""
         )
+        + (
+            f" | flyers read {result['flyer_reads']} (used {result['flyers_used']})"
+            if result["flyer_reads"] or result["flyer_errors"]
+            else ""
+        )
+        + (f" | flyer errors {result['flyer_errors']}" if result["flyer_errors"] else "")
+        + (f" | possible flyer mismatches {result['flyer_mismatches']}" if result["flyer_mismatches"] else "")
     )
     for event in result["events"]:
         _show(event)
@@ -82,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv(ROOT.parent / ".env")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description="Find upcoming events in club Instagram posts.")
-    parser.add_argument("--due", action="store_true", help="Scan active clubs that are due (every 2 days)")
+    parser.add_argument("--due", action="store_true", help="Scan active clubs that are due (every 3 days)")
     parser.add_argument("--college", default="hunter", help="College key used with --due")
     parser.add_argument("--limit", type=int, help="Max clubs to scan with --due")
     parser.add_argument("--username", nargs="+", help="Scan these club handles regardless of schedule")

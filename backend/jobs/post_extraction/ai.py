@@ -44,13 +44,27 @@ def _clean_text(value: Any, limit: int) -> str | None:
     return value.strip()[:limit] if isinstance(value, str) and value.strip() else None
 
 
-def parse_extraction(content: str) -> dict[str, Any]:
-    """Validate the AI's JSON and turn it into the fields we store."""
+def load_json_object(content: str) -> dict[str, Any]:
+    """Parse the AI's reply as one JSON object. Tolerates ```json fences some models add."""
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text)
     try:
-        data = json.loads(content)
+        data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ExtractionError(f"AI did not return valid JSON: {exc}") from exc
-    if not isinstance(data, dict) or not isinstance(data.get("is_event"), bool):
+    if not isinstance(data, dict):
+        raise ExtractionError("AI response must be a JSON object")
+    return data
+
+
+def parse_extraction(content: str) -> dict[str, Any]:
+    """Validate the AI's JSON and turn it into the fields we store."""
+    return clean_extraction(load_json_object(content))
+
+
+def clean_extraction(data: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(data.get("is_event"), bool):
         raise ExtractionError("AI response must be an object with a boolean is_event")
 
     start_time = _parse_time(data.get("start_time"))

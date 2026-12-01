@@ -1,10 +1,10 @@
 # LurkAPI post-scan migration
 
-Local replacement for the HikerAPI call that loads a club's recent Instagram posts. Discovery (the following graph) still uses HikerAPI. This file is the research note and the credit/token ledger.
+Historical research note and credit/token ledger for the LurkAPI migration. Current scheduling and coordinated activity/event scans are documented in [scheduled jobs](../backend/jobs/README.md).
 
 ## What we replace
 
-The costly repeating job is the club post scan: active clubs every 2 days, inactive clubs about once a semester. Each scan used one HikerAPI `/gql/user/medias` call, then DeepSeek read the caption.
+At the time of this pilot, active clubs were checked every 2 days. Each post scan previously used one HikerAPI `/gql/user/medias` call, then DeepSeek read the caption.
 
 LurkAPI replacement is one call:
 
@@ -45,7 +45,7 @@ From `backend/`, with `LURK_API_KEY` in the repo `.env`. This does not write eve
 .\venv\Scripts\python.exe run_lurk_post_pilot.py --username hunter_bsa bcc.hunter thebaithakhunter --analyze
 ```
 
-Omit `--refresh` to reuse `backend/data/lurk/<username>.json` and spend 0 Lurk credits. The scheduled extractor (`run_post_extraction.py`) now fetches through the same Lurk client instead of HikerAPI.
+Omit `--refresh` to reuse `backend/data/lurk/<username>.json` and spend 0 Lurk credits. The standalone extractor (`run_post_extraction.py`) fetches through the same Lurk client.
 
 ## Pilot results (local, no database writes)
 

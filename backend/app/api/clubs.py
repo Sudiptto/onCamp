@@ -5,6 +5,7 @@ from sqlalchemy import func
 
 from app.api import api_bp
 from app.extensions import db
+from app.services.calendar_events import safe_link
 from app.models import Club, College
 
 
@@ -22,7 +23,7 @@ def get_clubs():
             {
                 "id": club.id,
                 "name": club.name,
-                "image": club.profile_pic_url,
+                "image": safe_link(club.profile_pic_url),
                 "handle": club.instagram_handle,
                 "link": f"https://www.instagram.com/{quote(club.instagram_handle, safe='')}/",
             }

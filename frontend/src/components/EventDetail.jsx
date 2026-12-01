@@ -1,40 +1,42 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
 import { downloadIcs, googleCalendarUrl } from '../calendar'
 import { formatLongDate, formatTimeRange } from '../dates'
 import { hasClockTime, instagramHandle } from '../filters.js'
+import useDialogFocus from '../useDialogFocus'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
+import { safeHttpUrl } from '../links.js'
 
 // bottom sheet on phones, centered card on desktop. Escape or tapping outside closes it
 export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onOpen }) {
-  const closeRef = useRef(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  const dialogRef = useDialogFocus()
 
   useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (key) => key.key === 'Escape' && onCloseRef.current()
-    document.addEventListener('keydown', onKey)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previousOverflow
     }
   }, [])
+
+  useEffect(() => {
+    const onKey = (key) => key.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const handle = instagramHandle(event.club_link)
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(click) => click.stopPropagation()}>
-        <button ref={closeRef} type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
+      <section ref={dialogRef} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(click) => click.stopPropagation()}>
+        <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
 
         <div className="sheet-club">
           <ClubMark name={event.club_name} src={event.club_pfp} />
           <span>
-            <a href={event.club_link} target="_blank" rel="noreferrer">{event.club_name}</a>
+            <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">{event.club_name}</a>
             {handle && <span className="sheet-handle">@{handle}</span>}
           </span>
         </div>
@@ -53,10 +55,9 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
           </div>
         </dl>
 
-        {event.post_link && (
-          <p className="ai-note">
-            <span>Detected by AI from {handle ? <strong>@{handle}</strong> : 'the club'}'s Instagram post</span>
-            <a href={event.post_link} target="_blank" rel="noreferrer">View original post ↗</a>
+        {safeHttpUrl(event.post_link) && (
+          <p className="post-source">
+            <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">View original post ↗</a>
           </p>
         )}
 
@@ -68,7 +69,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               {saved ? 'Saved' : 'Save'}
             </button>
           )}
-          {event.event_link && <a className="btn" href={event.event_link} target="_blank" rel="noreferrer">Sign up</a>}
+          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
         </div>
 
         <h3>More from this club</h3>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { fetchClubDirectory } from '../api'
 import ClubMark from './ClubMark'
+import { safeHttpUrl } from '../links.js'
 
 export default function ClubDirectory({ onBack }) {
   const heading = useRef(null)
@@ -45,7 +46,7 @@ export default function ClubDirectory({ onBack }) {
         <ul className="club-list">
           {clubs.map((club) => (
             <li key={club.id}>
-              <a className="club-row directory-link" href={club.link} target="_blank" rel="noopener noreferrer">
+              <a className="club-row directory-link" href={safeHttpUrl(club.link)} target="_blank" rel="noopener noreferrer">
                 <ClubMark name={club.name} src={club.image} />
                 <span className="club-row-text">
                   <strong>{club.name}</strong>

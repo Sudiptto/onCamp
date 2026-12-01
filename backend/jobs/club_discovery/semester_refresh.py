@@ -76,6 +76,7 @@ def _refresh_college(college: College, container: ContainerClient) -> dict[str, 
                 filtered_output_path=clubs_path,
                 prompt_path=PROMPT_PATH,
                 cache_path=cache_path,
+                college_name=college.name,
             )
         except (IncompleteClassification, ValueError):
             _upload_cache(container, college.key, cache_path)

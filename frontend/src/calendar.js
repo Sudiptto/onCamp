@@ -1,3 +1,5 @@
+import { safeHttpUrl } from './links.js'
+
 // Event times come from the backend as campus local time with no timezone.
 const CAMPUS_TIMEZONE = 'America/New_York'
 
@@ -104,7 +106,10 @@ export function buildIcs(event, now = new Date()) {
     `DESCRIPTION:${escapeText(description(event))}`,
   ]
   if (event.location) lines.push(`LOCATION:${escapeText(event.location)}`)
-  if (event.post_link) lines.push(`URL:${event.post_link}`)
+  // URL is not a text field, so it isn't escaped like the others. A line break in it
+  // would start a new ICS property, so only a real http(s) link with no breaks goes in.
+  const postUrl = safeHttpUrl(event.post_link)
+  if (postUrl && !/[\r\n]/.test(postUrl)) lines.push(`URL:${postUrl}`)
   lines.push('END:VEVENT', 'END:VCALENDAR')
 
   return lines.map(fold).join('\r\n') + '\r\n'

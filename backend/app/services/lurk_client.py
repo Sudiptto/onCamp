@@ -134,13 +134,18 @@ class LurkClient:
             return body
         raise last_error or LurkAPIError(f"LurkAPI request failed for {path}")
 
-    def get_user_posts(self, username: str, first: int = USER_POSTS_PAGE_SIZE) -> dict[str, Any]:
+    def get_user_posts(
+        self, username: str, first: int = USER_POSTS_PAGE_SIZE, after: str | None = None
+    ) -> dict[str, Any]:
         """One page of public posts. Captions are included, so a post-detail call is unnecessary."""
         handle = username.strip().lstrip("@")
         if not handle:
             raise LurkAPIError("Instagram username is required.", code="invalid_params")
         page_size = min(max(int(first), 1), 50)
-        data = self.get(USER_POSTS_PATH, {"username": handle, "first": page_size})
+        params = {"username": handle, "first": page_size}
+        if after is not None:
+            params["after"] = after
+        data = self.get(USER_POSTS_PATH, params)
         if not isinstance(data, dict) or data.get("success") is not True or not isinstance(data.get("posts"), list):
             raise LurkAPIError(f"LurkAPI user posts for @{handle} had an invalid response.")
         return data

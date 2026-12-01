@@ -43,7 +43,7 @@ def test_classify_boundaries():
     assert bucket(0)["status"] == "active"
     assert bucket(90)["status"] == "active"
     assert bucket(91)["status"] == "inactive"
-    assert bucket(90)["check_interval_days"] == 2
+    assert bucket(90)["check_interval_days"] == 3
     assert bucket(91)["check_interval_days"] == 180
 
 

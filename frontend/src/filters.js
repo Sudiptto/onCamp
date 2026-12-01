@@ -9,7 +9,6 @@ export const QUICK_FILTERS = [
 ]
 
 const TONIGHT_HOUR = 17 // 5 PM and later counts as tonight
-const DEFAULT_LENGTH_MINUTES = 60 // same default the calendar export uses
 
 function toMinutes(time) {
   if (!time) return null
@@ -31,7 +30,7 @@ export function formatClock(time) {
 function endMinutes(event) {
   const start = toMinutes(event.start_time)
   const end = toMinutes(event.end_time)
-  return end !== null && end > start ? end : start + DEFAULT_LENGTH_MINUTES
+  return end !== null && end > start ? end : null
 }
 
 export function matchesQuickFilter(event, filter, now = new Date()) {
@@ -58,8 +57,11 @@ export function whenLabel(event, now = new Date()) {
     if (!timed) return 'Today'
     const start = toMinutes(event.start_time)
     const current = now.getHours() * 60 + now.getMinutes()
-    if (current >= start && current < endMinutes(event)) return 'Happening now'
-    if (current > start) return `Earlier today${at}`
+    const end = endMinutes(event)
+    if (current >= start) {
+      if (end === null) return `Started${at}`
+      return current < end ? 'Happening now' : `Earlier today${at}`
+    }
     return start - current <= 90 ? `Starting in ${start - current} min` : `Today${at}`
   }
 
@@ -74,7 +76,10 @@ export function whenLabel(event, now = new Date()) {
 export function pickFeatured(events, now = new Date()) {
   const today = toISODate(now)
   const current = now.getHours() * 60 + now.getMinutes()
-  return events.find((event) => event.date === today && (!hasClockTime(event) || current < endMinutes(event))) ?? null
+  return events.find((event) => {
+    const end = endMinutes(event)
+    return event.date === today && (!hasClockTime(event) || end === null || current < end)
+  }) ?? null
 }
 
 export function countFoodThisWeek(events, now = new Date()) {

@@ -22,6 +22,8 @@ test('calendar requests the filtered events API with session credentials', async
   assert.equal(result.events[0].event_id, 'post:1')
   await fetchEvents({ mode: 'archive', range: 'all', clubId: '' })
   assert.equal(calls[1].path, '/api/events/archive')
+  await fetchEvents({ mode: 'upcoming', range: 'all', clubId: '', includeRecent: true })
+  assert.equal(calls[2].path, '/api/events/filter?range=all&include_recent=1')
 })
 
 test('club options do not request the authenticated archive for visitors', async (t) => {
@@ -36,6 +38,8 @@ test('club options do not request the authenticated archive for visitors', async
   assert.deepEqual(calls, ['/api/events'])
   await fetchClubOptions({ includeArchive: true })
   assert.deepEqual(calls, ['/api/events', '/api/events', '/api/events/archive'])
+  await fetchClubOptions({ includeRecent: true })
+  assert.equal(calls[3], '/api/events/filter?range=all&include_recent=1')
 })
 
 test('club option errors are surfaced', async (t) => {

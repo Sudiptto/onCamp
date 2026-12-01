@@ -83,6 +83,16 @@ def test_select_new_posts_skips_seen_and_old():
     assert [p["post_id"] for p in select_new_posts(posts, None, set())] == ["1", "2", "3"]
 
 
+def test_posts_with_equal_timestamps_resume_after_checkpoint_id():
+    posts = [
+        {"post_id": "b", "taken_at": "2026-10-01T00:00:00+00:00"},
+        {"post_id": "a", "taken_at": "2026-10-01T00:00:00+00:00"},
+    ]
+    assert [post["post_id"] for post in select_new_posts(
+        posts, datetime(2026, 10, 1), set(), checkpoint_id="a"
+    )] == ["b"]
+
+
 def test_only_upcoming_events_are_stored(club):
     raw = medias(
         ("1", 1000, "future event pizza https://forms.gle/z"),
@@ -170,7 +180,7 @@ def test_empty_scan_still_records_checked_at(club):
     assert checkpoint.checked_at == NOW.replace(tzinfo=None)
 
 
-def test_due_for_post_scan_only_active_and_every_two_days(club):
+def test_due_for_post_scan_only_active_and_every_three_days(club):
     assert find_clubs_due_for_post_scan("hunter", now=NOW) == []  # no activity row yet
 
     db.session.add(ClubActivity(club_id=club.id, college_id=club.college_id, status="inactive"))
@@ -183,7 +193,8 @@ def test_due_for_post_scan_only_active_and_every_two_days(club):
 
     process_club_posts(club, {"items": []}, 3, extractor=fake_extractor, now=NOW)
     assert find_clubs_due_for_post_scan("hunter", now=NOW + timedelta(days=1)) == []
-    assert find_clubs_due_for_post_scan("hunter", now=NOW + timedelta(days=2)) == [club]
+    assert find_clubs_due_for_post_scan("hunter", now=NOW + timedelta(days=2)) == []
+    assert find_clubs_due_for_post_scan("hunter", now=NOW + timedelta(days=3)) == [club]
 
 
 def test_archive_past_events_moves_finished_events(club):

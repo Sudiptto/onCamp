@@ -1,4 +1,3 @@
-import os
 from datetime import timedelta
 
 from flask import current_app, jsonify, request
@@ -16,7 +15,6 @@ def health_check():
         "status": "ok",
         "service": "onCamp",
         "college": "Hunter",
-        "environment": os.getenv("APP_ENV", "development"),
     })
 
 
@@ -49,9 +47,9 @@ def _events_response(events, range_key):
         "limited": locked > 0,
         "locked_count": locked,
     })
-    # same URL gives different results depending on who is logged in
+    # The same URL has different responses for signed-in and anonymous visitors.
     response.headers["Vary"] = "Cookie"
-    response.headers["Cache-Control"] = "private"
+    response.headers["Cache-Control"] = "private, no-store"
     return response
 
 
@@ -77,11 +75,15 @@ def filter_events():
     if range_key not in RANGES:
         return jsonify({"error": f"range must be one of {list(RANGES)}"}), 400
 
+    include_recent = request.args.get("include_recent", "0")
+    if include_recent not in ("0", "1"):
+        return jsonify({"error": "include_recent must be 0 or 1"}), 400
+
     try:
         club_id = _club_id()
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    events = get_calendar_events(range_key, club_id)
+    events = get_calendar_events(range_key, club_id, include_recent=include_recent == "1")
     return _events_response(events, range_key)
 
 
