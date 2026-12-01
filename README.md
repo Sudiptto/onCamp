@@ -104,6 +104,11 @@ hardcode keys in source files.
 | `DEEPSEEK_API_KEY` | DeepSeek API key for club validation |
 | `DEEPSEEK_BASE_URL` | DeepSeek OpenAI-compatible API base URL |
 | `DEEPSEEK_MODEL` | Cheap model used by the separate AI filter, defaults to `deepseek-chat` |
+| `FLYER_VISION_ENABLED` | `0` turns off reading flyer images when a caption is missing details; defaults to `1` |
+| `FLYER_VISION_PROVIDERS` | Vision providers to try in order, defaults to `deepseek,gemini`. Providers without a key are skipped |
+| `FLYER_DEEPSEEK_MODEL` | DeepSeek model for flyers, defaults to `deepseek-flash` (separate from `DEEPSEEK_MODEL` because older text-only names reject images) |
+| `GEMINI_API_KEY` / `FLYER_GEMINI_MODEL` | Optional Google AI Studio key (has a free tier) and model, defaults to `gemini-2.5-flash-lite` |
+| `FLYER_IMAGE_HOSTS` | Trusted administrator-configured extra image hosts allowed besides Instagram's CDNs (`cdninstagram.com`, `fbcdn.net`), comma-separated |
 | `SEED_ACCOUNT` | Instagram handle to start discovery from (`hunterusg`) |
 | `APP_ENV` | Runtime environment (`development`, `production`) |
 | `TRUST_PROXY` | `1` behind Azure ingress. The production web server refuses to start without it; jobs only warn |

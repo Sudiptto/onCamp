@@ -15,6 +15,10 @@ How the schedule fits together (this is the hard part of the cron job):
    is skipped, and anything it adds (like the room) is copied onto the original. If the
    title check finds nothing but the club has other events that day, DeepSeek decides
    (duplicate_prompt.md). If it fails, the post is kept as a new event.
+6. If the caption leaves out the date, time, place, or doesn't look like an event at all,
+   and the post has an image, a cheap vision model reads the flyer (flyer.py) and fills the
+   gaps. QR codes on the flyer are decoded locally. If vision fails the caption result is
+   used, so a flaky vision provider never stalls a club's scan.
 """
 
 import logging
@@ -32,6 +36,7 @@ from jobs.post_extraction.ai import (
     find_google_form_url,
     judge_same_event_with_deepseek,
 )
+from jobs.post_extraction.flyer import flyer_mismatches, merge_flyer_details, needs_flyer_read, read_post_flyer
 from jobs.post_extraction.posts import extract_recent_posts
 
 logger = logging.getLogger(__name__)
@@ -136,6 +141,39 @@ def _find_original(club: Club, details: dict[str, Any], caption: str, judge: Any
     return original
 
 
+def _add_missing_time(original: Event, start_time: datetime) -> None:
+    # The first post only gave a date (stored as midnight); a later post or flyer has the time.
+    if (
+        original.start_time is not None
+        and original.start_time.time() == datetime.min.time()
+        and start_time.time() != datetime.min.time()
+        and start_time.date() == original.start_time.date()
+    ):
+        original.start_time = start_time
+
+
+def _with_flyer(post, details, club, college, posted_at, read_flyer, counts):
+    # Only spend a vision call when the caption left a gap and there's an image to look at.
+    if not needs_flyer_read(details, post):
+        return details
+    try:
+        flyer = read_flyer(post, details, club.name, college.name, posted_at)
+    except ExtractionError as exc:
+        counts["flyer_errors"] += 1
+        logger.warning("Flyer read skipped for post %s: %s", post["post_id"], exc)
+        return details
+    if flyer is None:
+        return details
+    counts["flyer_reads"] += 1
+    if flyer.get("is_flyer"):
+        counts["flyers_used"] += 1
+    conflicts = flyer_mismatches(details, flyer)
+    if conflicts:
+        counts["flyer_mismatches"] += 1
+        logger.warning("Possible caption/flyer mismatch for post %s: %s", post["post_id"], ", ".join(conflicts))
+    return merge_flyer_details(details, flyer)
+
+
 def process_club_posts(
     club: Club,
     raw_medias: Any,
@@ -143,6 +181,7 @@ def process_club_posts(
     extractor: Any = extract_with_deepseek,
     now: datetime | None = None,
     duplicate_judge: Any = None,
+    flyer_reader: Any = None,
 ) -> dict[str, Any]:
     """Run AI extraction on a club's newest `count` unchecked posts and save upcoming events.
 
@@ -173,7 +212,9 @@ def process_club_posts(
     not_events = past_events = undated_events = duplicate_events = 0
     # looked up here, not in the signature, so tests can swap it out
     judge = duplicate_judge or judge_same_event_with_deepseek
+    read_flyer = flyer_reader or read_post_flyer
     ai_counts = {"ai_checks": 0, "ai_duplicates": 0}
+    flyer_counts = {"flyer_reads": 0, "flyers_used": 0, "flyer_errors": 0, "flyer_mismatches": 0}
     error = None
     for post in new_posts:
         posted_at = _naive_utc(post["taken_at"])
@@ -182,6 +223,8 @@ def process_club_posts(
         except ExtractionError as exc:
             error = f"{post['post_id']}: {exc}"
             break
+        details = _with_flyer(post, details, club, college, posted_at, read_flyer, flyer_counts)
+        form_url = details.get("google_form_url") or find_google_form_url(post["caption"])
 
         if not (details["is_event"] and details["title"]):
             not_events += 1
@@ -191,11 +234,12 @@ def process_club_posts(
             past_events += 1
         elif (original := _find_original(club, details, post["caption"], judge, ai_counts)):
             # Reminder for an event we already have. Skip it but keep any new info, like the room.
+            _add_missing_time(original, details["start_time"])
             fill_missing_fields(
                 original,
                 location=details["location"],
                 end_time=details["end_time"],
-                google_form_url=find_google_form_url(post["caption"]),
+                google_form_url=form_url,
                 description=details["description"],
                 is_free_food=details["has_free_food"],
             )
@@ -211,7 +255,7 @@ def process_club_posts(
                 end_time=details["end_time"],
                 location=details["location"],
                 is_free_food=details["has_free_food"],
-                google_form_url=find_google_form_url(post["caption"]),
+                google_form_url=form_url,
                 source_url=post["post_url"],
             )
             db.session.add(event)
@@ -236,5 +280,6 @@ def process_club_posts(
         "duplicate_events": duplicate_events,
         "ai_duplicate_checks": ai_counts["ai_checks"],
         "ai_duplicates_found": ai_counts["ai_duplicates"],
+        **flyer_counts,
         "error": error,
     }

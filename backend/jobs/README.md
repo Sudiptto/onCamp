@@ -10,7 +10,28 @@ Each due club gets one LurkAPI post-page fetch per sweep attempt, normally one c
 
 New posts are processed oldest first. On extraction or temporary fetch failure the club is due again in one hour; successfully processed posts remain checkpointed. Missing/private accounts receive the existing 30-day backoff. Failures are logged and cause the timer invocation to fail. Archived clubs are not automatically restored; archiving deletes their live and archived events.
 
-The extractor still reads captions only and supports one event per post. Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events not expressed in captions can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
+The extractor reads captions first and supports one event per post. When a caption leaves out whether it's an event, the date, the time, or the place, and the post has an image, `jobs/post_extraction/flyer.py` reads the flyer: it downloads up to 3 images from Instagram's CDN, decodes QR codes locally with zxing-cpp, and asks a cheap vision model (`deepseek-flash` by default, `gemini-2.5-flash-lite` as an optional fallback) for the missing fields. Caption details always win; the flyer only fills gaps. A Google Form QR becomes the event's form link and other QR links are added to the description. If every vision provider fails, the caption result is used and the scan continues. Try it by hand with `python -m jobs.post_extraction.flyer path/to/flyer.jpg`.
+
+When vision runs, conflicting date, time or location values are logged as possible
+caption/flyer mismatches and counted in `flyer_mismatches`. Location wording
+differences can cause false positives. Caption values still win, and a flyer end
+time is not combined with a conflicting caption start. Complete captions do not
+invoke vision, so their mismatches cannot be detected.
+
+Flyer images, captions, and decoded QR text are sent to the configured external
+vision provider; this is not local-only processing. Images are downloaded over
+HTTPS from the configured CDN allowlist without redirects, bounded in size,
+resized, and re-encoded without metadata before transmission. Treat extra
+`FLYER_IMAGE_HOSTS` and provider base URLs as trusted administrator settings;
+do not allow untrusted users to configure them. The manual flyer CLI accepts
+arbitrary HTTPS image hosts and local files and must only be used with trusted
+input. Set `FLYER_VISION_ENABLED=0` to disable image transmission in scheduled
+scans. Model results and mismatch warnings are probabilistic, not a guarantee
+against misleading images or prompt injection.
+
+Flyer tests: `python -m pytest jobs/tests/test_flyer.py -v` runs offline. `FLYER_LIVE_TESTS=1 python -m pytest jobs/tests/test_flyer_live.py -v -s` calls each configured provider (add `FLYER_LIVE_IMAGE=path` to try a real flyer).
+
+Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
 
 ## Semester club discovery (Azure Functions)
 
