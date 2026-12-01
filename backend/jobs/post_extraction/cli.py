@@ -30,7 +30,6 @@ from app.services.event_archive import archive_past_events
 from app.services.lurk_client import LurkAPIError, LurkClient, USER_POSTS_PAGE_SIZE
 from jobs.lurk.posts import fetch_club_medias
 from jobs.post_extraction.club_posts import find_clubs_due_for_post_scan, process_club_posts
-from jobs.post_extraction.matcher import match_events_safely
 from jobs.post_extraction.pipeline import DEFAULT_OUTPUT_DIR
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,7 +66,7 @@ def scan_club(club: Club, client: LurkClient, count: int, now: datetime) -> dict
         f"duplicates (skipped) {result['duplicate_events']}"
         + (
             f" | AI duplicate checks {result['ai_duplicate_checks']} "
-            f"(found {result['ai_duplicates_found']})"
+            f"(reminders {result['ai_duplicates_found']}, co-hosts {result['ai_cohosts_found']})"
             if result["ai_duplicate_checks"]
             else ""
         )
@@ -132,11 +131,6 @@ def main(argv: list[str] | None = None) -> int:
                 failed = True
                 if exc.status_code in {401, 402, 429}:
                     break
-        matched = match_events_safely(now=now)
-        print(
-            f"Event matching: asked {matched['asked']} | same event {matched['same']} | "
-            f"failed {matched['failed']} | still waiting {matched['waiting']}"
-        )
         unknown = sum(call["credits_charged"] is None for call in client.calls)
         print(
             f"Lurk reported credits: {client.credits_charged}; "

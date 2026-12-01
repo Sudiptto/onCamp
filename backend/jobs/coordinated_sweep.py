@@ -17,7 +17,6 @@ from jobs.activity_check.buckets import ACTIVE_WINDOW_DAYS, classify_activity
 from jobs.activity_check.posts import parse_latest_post
 from jobs.lurk.posts import lurk_posts_to_medias
 from jobs.post_extraction.club_posts import process_club_posts
-from jobs.post_extraction.matcher import match_events_safely
 from jobs.post_extraction.posts import extract_recent_posts
 from sync_club_activity import sync_club_activity, to_db_time
 
@@ -154,6 +153,5 @@ def run_coordinated_sweep(
                 summary["failed"] += 1
                 if exc.status_code in {401, 402, 429}:
                     break
-        summary["matching"] = match_events_safely(now=now)
         summary["credits"] = client.credits_charged
         return summary

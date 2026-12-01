@@ -12,7 +12,6 @@ from jobs.ai.club_filter import REQUEST_TIMEOUT_SECONDS, get_model
 
 PROMPT_PATH = Path(__file__).parent / "prompt.md"
 DUPLICATE_PROMPT_PATH = Path(__file__).parent / "duplicate_prompt.md"
-SAME_EVENT_PROMPT_PATH = Path(__file__).parent / "same_event_prompt.md"
 CAMPUS_TIMEZONE = "America/New_York"
 logger = logging.getLogger(__name__)
 
@@ -161,7 +160,9 @@ def extract_with_deepseek_metered(
 def _describe(event: Any) -> dict[str, Any]:
     # works for a dict (new post) or an Event row (existing event)
     get = event.get if isinstance(event, dict) else lambda name: getattr(event, name, None)
+    club = get("club")
     return {
+        "club": club if isinstance(club, str) or club is None else club.name,
         "title": get("title"),
         "start_time": get("start_time").isoformat() if get("start_time") else None,
         "end_time": get("end_time").isoformat() if get("end_time") else None,
@@ -171,7 +172,8 @@ def _describe(event: Any) -> dict[str, Any]:
 
 
 def judge_same_event_with_deepseek(new_post: dict[str, Any], candidates: list[Any]) -> int | None:
-    # Returns the id of the existing event this post repeats, or None if it's a different one.
+    # Returns the id of the existing event this post is about, or None if it's a different one. Candidates can be
+    # the club's own events (a reminder) or other clubs' (a co-host posting it too), one call covers both.
     payload = {
         "new_post": {**_describe(new_post), "caption": (new_post.get("caption") or "")[:1500]},
         "existing_events": [{"id": event.id, **_describe(event)} for event in candidates],
@@ -190,13 +192,3 @@ def judge_same_event_with_deepseek(new_post: dict[str, Any], candidates: list[An
         return None
     return chosen
 
-
-def judge_pair_with_deepseek(first: dict[str, Any], second: dict[str, Any]) -> tuple[bool, str]:
-    """Returns (same event or not, short reason) for two saved events."""
-    data = load_json_object(
-        _ask_deepseek(SAME_EVENT_PROMPT_PATH, {"event_a": first, "event_b": second})
-    )
-    # only a real true/false counts, anything else is a failed call and gets retried
-    if not isinstance(data.get("same_event"), bool):
-        raise ExtractionError("AI response must have a boolean same_event")
-    return data["same_event"], _clean_text(data.get("reason"), 500) or ""

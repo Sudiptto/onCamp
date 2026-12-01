@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from jobs.post_extraction import club_posts, matcher
+from jobs.post_extraction import club_posts
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -16,12 +16,6 @@ def load_fixture(name: str):
 def no_real_duplicate_check(monkeypatch):
     # Tests shouldn't call DeepSeek. By default the AI says "not a duplicate".
     monkeypatch.setattr(club_posts, "judge_same_event_with_deepseek", lambda new_post, candidates: None)
-
-
-@pytest.fixture(autouse=True)
-def no_real_event_matching(monkeypatch):
-    # matching runs after every sweep too, tests that care pass their own judge
-    monkeypatch.setattr(matcher, "judge_pair_with_deepseek", lambda first, second: (False, "test"))
 
 
 @pytest.fixture(autouse=True)

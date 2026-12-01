@@ -35,40 +35,33 @@ Remaining gaps: Events announced and held between sweeps, inactive clubs that po
 
 ## Combining posts about the same event
 
-Clubs post an event more than once, and co-hosts each post it too. After each sweep `jobs/post_extraction/matcher.py`
-asks DeepSeek about likely pairs (`same_event_prompt.md`) and saves the answers in `event_matches`. Matched events show
-as one card with every host and post.
+Clubs post one event more than once, and co-hosts each post it too. Each new post goes through a funnel
+(`app/services/event_matching.py`), and the AI only sees what's left at the end:
 
-No event gets edited or deleted for this. If we're not sure, it shows twice instead of getting hidden:
+1. The database returns that college's events on the same day (indexed range query).
+2. Cheap rules drop what can't be the same event: start times more than 30 minutes apart, clearly different rooms,
+   different numbers in the title ("Part 1" and "Part 2"). A post with no time also needs a similar name plus the same
+   room or a mention of the other club, and if it could belong to two different times it stays on its own.
+3. Cheap rules keep what looks related: a similar name, the same room, or a post naming the other club. At most 8.
+4. One DeepSeek call (`duplicate_prompt.md`) gets the club's own same-day events (is this a reminder?) and the
+   survivors from other clubs (is this a co-host?). Most posts have nothing left and cost no call.
 
-- Never combined, even if the AI says yes: different days, start times more than 30 minutes apart, clearly different
-  rooms, or different numbers in the title ("Part 1" and "Part 2").
-- Every pair in a group needs a "yes", so A=B and B=C doesn't combine A and C.
-- A listing with no time also needs a similar name plus the same room or a mention of the other club. If it could belong
-  to two different times, it stays on its own.
-- No answer (not asked yet, AI error, bad reply) means separate. Failed pairs get retried, max 20 calls per run.
-- Instagram collab posts (one post id on two accounts) add the second club as a co-host (`event_cohosts`) without
-  asking the AI.
+A reminder is merged into the club's original as before. A co-host match saves the new event with the same
+`group_key`, and the site shows the group as one card with every host and post. Nothing is deleted. No answer (AI
+error, bad reply, "not sure") means the event shows on its own. Instagram collab posts (one post id on two accounts)
+add the second club to `event_cohosts` without asking the AI. To undo a bad group, set `group_key` to null.
+
+Building names and campus names used by the room check live in `app/college_config.py`, per college.
 
 ### Setup on an existing database
 
-Production doesn't create tables on startup. Run this once from `backend`:
+Production doesn't create or change tables on startup. Run this once from `backend` before deploying:
 
 ```
-python link_events.py --create-tables
+python add_event_groups.py
 ```
 
-Then grant access. The web app needs `SELECT` on `event_matches` and `event_cohosts`. The sweep needs `SELECT`,
-`INSERT` and `UPDATE` on `event_matches`, and `SELECT` and `INSERT` on `event_cohosts`. Until then events just show
-uncombined.
-
-### Checking and fixing matches
-
-```
-python link_events.py                        # current groups and pairs still to ask
-python link_events.py --run                  # ask now (for events already saved)
-python link_events.py --split POST_A POST_B  # keep two posts separate from now on
-```
+The web app needs `SELECT` on `event_cohosts`. The sweep needs `SELECT` and `INSERT` on it.
 
 ## Semester club discovery (Azure Functions)
 

@@ -2,14 +2,13 @@ import os
 import time
 
 from flask import current_app, jsonify
-from sqlalchemy import func
+from sqlalchemy import String, cast, distinct, func, literal
 
 from app.api import api_bp
 from app.api.clubs import hunter_clubs
 from app.extensions import db
-from app.models import Club, Event, User
+from app.models import Event, User
 from app.services.event_archive import campus_now
-from app.services.event_groups import group_rows
 
 # How long to reuse the numbers so page views don't hit the database every time.
 CACHE_SECONDS = 600
@@ -52,12 +51,12 @@ def _unique_people():
 def _build_stats():
     # Event times are saved on the campus clock (New York) with no timezone, so compare
     # against campus time, not the server's. Finished events can sit in the table until the
-    # next scan archives them, so filter them out here. Posts that show as one card only count once.
-    query = db.session.query(Event).filter(Event.start_time >= campus_now())
-    total = query.count()
-    rows = query.join(Club, Event.club_id == Club.id).filter(Club.is_active.is_(True))
-    merged_away = sum(len(ids) - 1 for _card, ids in group_rows(rows.with_entities(Event, Club).all()))
-    upcoming = total - merged_away
+    # next scan archives them, so filter them out here. Posts grouped as one event (co-hosts)
+    # count once, and an event with no group counts as itself.
+    one_per_event = func.coalesce(Event.group_key, literal("event:") + cast(Event.id, String))
+    upcoming = (
+        db.session.query(func.count(distinct(one_per_event))).filter(Event.start_time >= campus_now()).scalar()
+    )
     return {
         # Only a rounded milestone. Never the real count, never any user info.
         "users_milestone": user_milestone(_unique_people()),

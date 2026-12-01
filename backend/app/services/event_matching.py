@@ -1,24 +1,29 @@
-"""Rules for which events are actually the same event.
+"""Rules for spotting the same event posted by more than one club.
 
-Clubs post one event a few times, and co-hosts each post it too. Nothing here edits or deletes events, we only group
-them when reading, so a bad match can be undone. If we're not sure they stay separate. Showing an event twice is better
-than losing one.
+How it works (the "funnel"), once per new post:
+1. The database hands back that college's events on the same day (indexed, cheap).
+2. `partners` drops anything that can't be the same event: another day, a start time more than 30 minutes off,
+   a different room, "Part 1" vs "Part 2". It keeps events that look related: a similar name, the same room, or a
+   post that mentions the other club.
+3. Whatever is left goes to the AI in one call. Most posts have nothing left, so they cost nothing.
 
-No database or network in here so it's easy to test. The AI is only asked about pairs these rules allow.
+A match only sets a shared `group_key`. Nothing is edited or deleted, and if we're not sure the event shows on its
+own. Showing an event twice is better than losing one. No database or network in here, so it's easy to test.
 """
 
-import hashlib
-import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from difflib import SequenceMatcher
-from itertools import combinations
+from functools import cache
 
+from app.college_config import get_college_config
 from app.services.event_dedupe import normalize_title, titles_match
 
 # co-hosts don't always list the same time ("doors 6:00" vs "show 6:30")
 TIME_TOLERANCE = timedelta(minutes=30)
+# most events the AI looks at for one post, so a busy day can't blow up the prompt
+MAX_CANDIDATES = 8
 
 
 @dataclass(frozen=True)
@@ -32,20 +37,11 @@ class EventFacts:
     description: str | None = None
     club_name: str = ""
     club_handle: str = ""
+    group: str | None = None  # group_key, None if it's on its own
 
-
-def pair(first: str, second: str) -> tuple[str, str]:
-    """Sorted so A-B and B-A match."""
-    return (first, second) if first < second else (second, first)
-
-
-def fingerprint(first: EventFacts, second: EventFacts) -> str:
-    """Changes when either event's details change, so we know to ask again."""
-    rows = [
-        [e.key, e.title, str(e.start_time), str(e.end_time), e.location, e.description]
-        for e in sorted((first, second), key=lambda e: e.key)
-    ]
-    return hashlib.sha256(json.dumps(rows).encode("utf-8")).hexdigest()
+    @property
+    def group_key(self) -> str:
+        return self.group or self.key
 
 
 # time
@@ -66,20 +62,34 @@ def times_conflict(first: EventFacts, second: EventFacts) -> bool:
 # places
 
 _NO_PLACE = {
-    "", "hunter", "hunter college", "cuny hunter", "campus", "on campus", "link in bio",
-    "see flyer", "see post", "check bio", "dm for location", "dm for room", "n a", "unknown",
+    "", "campus", "on campus", "link in bio", "see flyer", "see post", "check bio", "dm for location",
+    "dm for room", "n a", "unknown",
 }
 _PLACE_FILLER = {
-    "room", "rm", "the", "at", "in", "of", "on", "building", "bldg", "floor", "fl", "hunter",
-    "college", "campus", "st", "street", "ave", "avenue", "tba", "tbd", "location", "to",
-    "be", "announced", "determined",
+    "room", "rm", "the", "at", "in", "of", "on", "building", "bldg", "floor", "fl", "college", "campus", "st",
+    "street", "ave", "avenue", "tba", "tbd", "location", "to", "be", "announced", "determined",
 }
-_BUILDINGS = (
-    (r"\b(?:hunter west|west building|hw|west)\b", "west"),
-    (r"\b(?:hunter north|north building|hn|north)\b", "north"),
-    (r"\b(?:hunter east|east building|he|east)\b", "east"),
-    (r"\b(?:thomas hunter|th)\b", "thomas"),
-)
+
+
+@cache
+def _campus():
+    """Building aliases and campus names for this deployment's college (college_config.py)."""
+    config = get_college_config()
+    names = {normalize_title(name) for name in config.get("campus_names", [])}
+    buildings = [
+        (r"\b(?:" + "|".join(re.escape(a) for a in sorted(aliases, key=len, reverse=True)) + r")\b", name)
+        for name, aliases in config.get("buildings", {}).items()
+    ]
+    short_codes = [a for aliases in config.get("buildings", {}).values() for a in aliases if len(a) <= 3]
+    name_words = {word for name in names for word in name.split()}
+    return {
+        "no_place": _NO_PLACE | names,
+        "filler": _PLACE_FILLER | name_words,
+        "generic": _GENERIC_WORDS | name_words,
+        "buildings": buildings,
+        # "hw416" -> "hw 416"
+        "split_code": re.compile(r"\b(" + "|".join(map(re.escape, short_codes)) + r")(\d)") if short_codes else None,
+    }
 
 
 @dataclass(frozen=True)
@@ -95,10 +105,12 @@ class Place:
 
 
 def parse_place(location: str | None) -> Place:
+    campus = _campus()
     text = normalize_title(location)
-    if text in _NO_PLACE:
+    if text in campus["no_place"]:
         text = ""
-    text = re.sub(r"\b(hw|hn|he|th)(\d)", r"\1 \2", text)  # "hw416" -> "hw 416"
+    if campus["split_code"]:
+        text = campus["split_code"].sub(r"\1 \2", text)
     text = re.sub(r"\b([a-z]) (\d+)\b", r"\1\2", text)  # "L.61" -> "l61"
 
     floor_pattern = r"\b(\d+)(?:st|nd|rd|th)? (?:floor|fl)\b|\b(?:floor|fl) (\d+)\b"
@@ -106,14 +118,14 @@ def parse_place(location: str | None) -> Place:
     text = re.sub(floor_pattern, " ", text)
 
     buildings = set()
-    for pattern, name in _BUILDINGS:
+    for pattern, name in campus["buildings"]:
         text, found = re.subn(pattern, " ", text)
         if found:
             buildings.add(name)
 
     tokens = [token for token in text.split() if not re.fullmatch(r"\d+(?:st|nd|rd|th)", token)]
     rooms = {token for token in tokens if re.search(r"\d", token)}
-    words = {token for token in tokens if token not in rooms and token not in _PLACE_FILLER}
+    words = {token for token in tokens if token not in rooms and token not in campus["filler"]}
     return Place(frozenset(buildings), frozenset(floors), frozenset(rooms), frozenset(words))
 
 
@@ -132,7 +144,6 @@ def compare_places(first: str | None, second: str | None) -> str:
             return "same"
         if not a.words & b.words and not a.rooms and not b.rooms:
             return "conflict"  # "Roosevelt House" and "Kaye Playhouse"
-        return "unclear"
     return "unclear"
 
 
@@ -140,8 +151,8 @@ def compare_places(first: str | None, second: str | None) -> str:
 
 # so common in titles that sharing one means nothing
 _GENERIC_WORDS = {
-    "a", "an", "and", "annual", "at", "club", "college", "event", "for", "general", "hunter",
-    "in", "meeting", "night", "of", "on", "party", "sale", "social", "the", "to", "with",
+    "a", "an", "and", "annual", "at", "club", "college", "event", "for", "general", "in", "meeting", "night", "of",
+    "on", "party", "sale", "social", "the", "to", "with",
 }
 
 
@@ -153,19 +164,18 @@ def title_numbers(title: str) -> set[str]:
     return set(re.findall(r"\d+", text))
 
 
+_YEAR_OR_ORDINAL = r"20\d\d|\d+(?:st|nd|rd|th)"
+
+
 def titles_similar(first: str, second: str) -> bool:
     if titles_match(first, second):
         return True
-    a, b = normalize_title(first), normalize_title(second)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
+    generic = _campus()["generic"]
     # Only compare the words that matter, so "Chess Club Meeting" and "Anime Club Meeting" don't match just for being
     # club meetings. Years and "3rd" are skipped too, numbers get checked separately.
     left, right = (
-        [w for w in text.split() if w not in _GENERIC_WORDS and not re.fullmatch(r"20\d\d|\d+(?:st|nd|rd|th)", w)]
-        for text in (a, b)
+        [w for w in normalize_title(text).split() if w not in generic and not re.fullmatch(_YEAR_OR_ORDINAL, w)]
+        for text in (first, second)
     )
     if not left or not right:
         return False
@@ -218,88 +228,57 @@ def blocker(first: EventFacts, second: EventFacts) -> str | None:
     return None
 
 
-def worth_asking(first: EventFacts, second: EventFacts) -> bool:
-    """Cheap check before we pay for an AI call. Same start time alone isn't enough."""
-    if blocker(first, second):
-        return False
+def _signals(first: EventFacts, second: EventFacts) -> int:
     return (
         titles_similar(first.title, second.title)
-        or compare_places(first.location, second.location) == "same"
-        or names_each_other(first, second)
+        + (compare_places(first.location, second.location) == "same")
+        + names_each_other(first, second)
     )
 
 
-def pairs_to_ask(events: list[EventFacts], approved: set, answered: set) -> list[tuple[EventFacts, EventFacts]]:
-    """Pairs to ask the AI about next.
+def worth_asking(first: EventFacts, second: EventFacts) -> bool:
+    """Cheap check before we pay for an AI call. Same start time alone isn't enough."""
+    return blocker(first, second) is None and _signals(first, second) > 0
 
-    `approved` and `answered` hold pair() tuples. A group needs a "yes" on every pair, so two events that both matched
-    a third one get asked about even if they look unrelated.
+
+def partners(new: EventFacts, others: list[EventFacts], limit: int = MAX_CANDIDATES) -> list[EventFacts]:
+    """The funnel. Which of other clubs' same-day events the AI should compare `new` against.
+
+    One event per group, and only groups `new` fits with every member of, so A~B and B~C can't pull in a C that's
+    clearly not A. A post with no time that fits groups at two different times (a 2pm and a 7pm show) gets nothing,
+    we don't guess.
     """
-    partners: dict[str, set] = {}
-    for a, b in approved:
-        partners.setdefault(a, set()).add(b)
-        partners.setdefault(b, set()).add(a)
+    groups: dict[str, list[EventFacts]] = {}
+    for event in sorted(others, key=lambda e: (e.start_time, e.key)):
+        groups.setdefault(event.group_key, []).append(event)
 
-    wanted = []
-    for first, second in combinations(sorted(events, key=lambda e: (e.start_time, e.key)), 2):
-        key = pair(first.key, second.key)
-        if key in answered or blocker(first, second):
+    picks, group_times = [], set()
+    for members in groups.values():
+        if any(blocker(new, member) for member in members):
             continue
-        shared_partner = partners.get(first.key, set()) & partners.get(second.key, set())
-        if shared_partner or worth_asking(first, second):
-            wanted.append((first, second))
-    return wanted
+        best = max(members, key=lambda member: _signals(new, member))
+        if _signals(new, best):
+            picks.append(best)
+            group_times |= {m.start_time for m in members if has_clock_time(m)}
+    if not has_clock_time(new) and len(group_times) > 1:
+        return []
+    picks.sort(key=lambda event: (-_signals(new, event), event.start_time, event.key))
+    return picks[:limit]
 
 
-def group_events(events: list[EventFacts], approved: set, answered: set | None = None) -> list[list[EventFacts]]:
-    """Splits events into groups, every event ends up in exactly one.
+def collect_groups(events: list[EventFacts]) -> list[list[EventFacts]]:
+    """Events with the same group_key, in the order given (first one is the main one).
 
-    - Every pair in a group needs an AI "yes" and no blocker. Otherwise A=B and B=C would pull in a C that's clearly
-      not A.
-    - A date-only event that could fit two timed ones (say a 2pm and a 7pm show) stays on its own, we don't guess.
-    - Order of the input doesn't matter.
+    A member that no longer fits the main one (say its room was changed after matching) goes back to its own card.
     """
-    answered = approved if answered is None else answered
-
-    def fits(event, group):
-        return all(
-            pair(event.key, member.key) in approved and blocker(event, member) is None
-            for member in group
-        )
-
-    ordered = sorted(events, key=lambda e: (e.start_time, e.key))
-    timed_groups: list[list[EventFacts]] = []
-    for event in (e for e in ordered if has_clock_time(e)):
-        home = next((group for group in timed_groups if fits(event, group)), None)
-        if home is None:
-            timed_groups.append([event])
-        else:
-            home.append(event)
-
-    # check against the timed groups as they were, so one date-only event joining doesn't affect the next
-    timed_only = [list(group) for group in timed_groups]
-    untimed_groups: list[list[EventFacts]] = []
-    alone: list[list[EventFacts]] = []
-    for event in (e for e in ordered if not has_clock_time(e)):
-        choices = [index for index, group in enumerate(timed_only) if fits(event, group)]
-        still_waiting = any(
-            index not in choices
-            and any(pair(event.key, m.key) not in answered and worth_asking(event, m) for m in group)
-            for index, group in enumerate(timed_only)
-        )
-        if len(choices) > 1 or (choices and still_waiting):
-            alone.append([event])
-        elif choices and fits(event, timed_groups[choices[0]]):
-            timed_groups[choices[0]].append(event)
-        elif choices:
-            alone.append([event])
-        else:
-            home = next((group for group in untimed_groups if fits(event, group)), None)
-            if home is None:
-                untimed_groups.append([event])
-            else:
-                home.append(event)
-    return timed_groups + untimed_groups + alone
+    groups: dict[str, list[EventFacts]] = {}
+    for event in events:
+        groups.setdefault(event.group_key, []).append(event)
+    result = []
+    for anchor, *rest in groups.values():
+        result.append([anchor, *(e for e in rest if not conflict(anchor, e))])
+        result.extend([e] for e in rest if conflict(anchor, e))
+    return result
 
 
 # what the website shows
@@ -324,9 +303,7 @@ def merge_views(views: list[dict], extra_hosts: list[dict] | None = None) -> dic
             (v["end_time"] for v in views if v["end_time"] and v["end_time"] > card["start_time"]), None
         )
     if not parse_place(card["location"]).known:
-        card["location"] = next(
-            (v["location"] for v in views if parse_place(v["location"]).known), card["location"]
-        )
+        card["location"] = next((v["location"] for v in views if parse_place(v["location"]).known), card["location"])
     for name in ("event_link", "post_link"):
         card[name] = next((v[name] for v in views if v[name]), None)
     card["free_food"] = any(v["free_food"] for v in views)

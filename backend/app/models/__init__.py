@@ -7,7 +7,7 @@ from .archived_event import ArchivedEvent
 from .user import User
 from .saved_event import SavedEvent
 from .club_post import ClubPostCheckpoint
-from .event_match import EventCohost, EventMatch
+from .event_cohost import EventCohost
 
 __all__ = [
     "College",
@@ -19,7 +19,6 @@ __all__ = [
     "User",
     "SavedEvent",
     "ClubPostCheckpoint",
-    "EventMatch",
     "EventCohost",
 ]
 

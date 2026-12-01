@@ -18,5 +18,6 @@ class ArchivedEvent(db.Model):
     is_free_food = db.Column(db.Boolean, default=False)
     google_form_url = db.Column(db.String(500), nullable=True)
     source_url = db.Column(db.String(500), nullable=True)
+    group_key = db.Column(db.String(255), nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=True)  # when it was first added to events
     archived_at = db.Column(db.DateTime, nullable=False)  # naive UTC
