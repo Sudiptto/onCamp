@@ -7,6 +7,7 @@ from .archived_event import ArchivedEvent
 from .user import User
 from .saved_event import SavedEvent
 from .club_post import ClubPostCheckpoint
+from .event_cohost import EventCohost
 
 __all__ = [
     "College",
@@ -18,6 +19,7 @@ __all__ = [
     "User",
     "SavedEvent",
     "ClubPostCheckpoint",
+    "EventCohost",
 ]
 
 # otherwise SQLAlchemy won't know these tables exist and they'll never get created in the database

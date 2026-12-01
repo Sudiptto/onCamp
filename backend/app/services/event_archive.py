@@ -56,6 +56,7 @@ def archive_past_events(now: datetime | None = None) -> int:
             is_free_food=event.is_free_food,
             google_form_url=event.google_form_url,
             source_url=event.source_url,
+            group_key=event.group_key,
             created_at=event.created_at,
             archived_at=archived_at,
         ))

@@ -14,7 +14,16 @@ import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcs, googleCalendarUrl } from './calendar'
 import { useAuth } from './context/AuthContext'
-import { countFoodThisWeek, matchesQuickFilter, moreFromClub, sameClub, sortEvents, summarizeClubs } from './filters.js'
+import {
+  countFoodThisWeek,
+  hostedBy,
+  hostsOf,
+  matchesQuickFilter,
+  moreFromClub,
+  sameClub,
+  sortEvents,
+  summarizeClubs,
+} from './filters.js'
 import { safeHttpUrl } from './links.js'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
@@ -54,14 +63,16 @@ function EventCard({ event, today, selected, saved, onSelect, onToggleSave }) {
         </span>
       </button>
       <div className="event-links">
-        <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">
-          {event.club_name}
-        </a>
-        {safeHttpUrl(event.post_link) && (
-          <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">
-            Post
+        {hostsOf(event).map((host) => (
+          <a key={host.club_id} href={safeHttpUrl(host.club_link)} target="_blank" rel="noreferrer">
+            {host.club_name}
           </a>
-        )}
+        ))}
+        {(event.posts ?? [event]).map((post, index, all) => safeHttpUrl(post.post_link) && (
+          <a key={post.post_link} href={safeHttpUrl(post.post_link)} target="_blank" rel="noreferrer">
+            {all.length > 1 ? `Post ${index + 1}` : 'Post'}
+          </a>
+        ))}
         {safeHttpUrl(event.event_link) && (
           <a href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">
             Sign up
@@ -229,7 +240,7 @@ export default function App() {
   const sourceEvents = savedOnly ? savedEvents : allEvents
   const events = sourceEvents.filter((event) => {
     if (!matchesQuickFilter(event, quick, now)) return false
-    if (savedOnly && clubId && !sameClub(event.club_id, clubId)) return false
+    if (savedOnly && clubId && !hostedBy(event, clubId)) return false
     return true
   })
   const foodCount = allEvents.filter((event) => event.free_food).length
@@ -273,7 +284,7 @@ export default function App() {
     if (!next) return
     const visible = savedEvents.filter((event) => {
       if (foodOnly && !event.free_food) return false
-      if (clubId && !sameClub(event.club_id, clubId)) return false
+      if (clubId && !hostedBy(event, clubId)) return false
       return true
     })
     if (visible.length) focusDate(closestDate(visible, today))

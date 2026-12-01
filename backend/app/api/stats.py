@@ -2,7 +2,7 @@ import os
 import time
 
 from flask import current_app, jsonify
-from sqlalchemy import func
+from sqlalchemy import String, cast, distinct, func, literal
 
 from app.api import api_bp
 from app.api.clubs import hunter_clubs
@@ -51,9 +51,12 @@ def _unique_people():
 def _build_stats():
     # Event times are saved on the campus clock (New York) with no timezone, so compare
     # against campus time, not the server's. Finished events can sit in the table until the
-    # next scan archives them, so filter them out here. Duplicate events can't exist: the
-    # database refuses a second event for the same club, title and day.
-    upcoming = db.session.query(Event).filter(Event.start_time >= campus_now()).count()
+    # next scan archives them, so filter them out here. Posts grouped as one event (co-hosts)
+    # count once, and an event with no group counts as itself.
+    one_per_event = func.coalesce(Event.group_key, literal("event:") + cast(Event.id, String))
+    upcoming = (
+        db.session.query(func.count(distinct(one_per_event))).filter(Event.start_time >= campus_now()).scalar()
+    )
     return {
         # Only a rounded milestone. Never the real count, never any user info.
         "users_milestone": user_milestone(_unique_people()),

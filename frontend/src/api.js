@@ -1,3 +1,5 @@
+import { hostsOf } from './filters.js'
+
 export class ApiError extends Error {
   constructor(message, status, code) {
     super(message)
@@ -54,7 +56,7 @@ export async function fetchClubOptions({ includeArchive = false, includeRecent =
   ])
   const clubs = new Map()
   for (const event of [...upcoming.events, ...archive.events]) {
-    clubs.set(event.club_id, event.club_name)
+    for (const host of hostsOf(event)) clubs.set(String(host.club_id), host.club_name)
   }
   return [...clubs.entries()]
     .map(([id, name]) => ({ id, name }))

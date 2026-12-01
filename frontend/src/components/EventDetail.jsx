@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { downloadIcs, googleCalendarUrl } from '../calendar'
 import { formatLongDate, formatTimeRange } from '../dates'
-import { hasClockTime, instagramHandle } from '../filters.js'
+import { hasClockTime, hostsOf, instagramHandle } from '../filters.js'
 import useDialogFocus from '../useDialogFocus'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
@@ -26,20 +26,28 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const handle = instagramHandle(event.club_link)
+  const hosts = hostsOf(event)
+  const posts = event.posts?.length > 1 ? event.posts : []
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <section ref={dialogRef} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(click) => click.stopPropagation()}>
         <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
 
-        <div className="sheet-club">
-          <ClubMark name={event.club_name} src={event.club_pfp} />
-          <span>
-            <a href={safeHttpUrl(event.club_link)} target="_blank" rel="noreferrer">{event.club_name}</a>
-            {handle && <span className="sheet-handle">@{handle}</span>}
-          </span>
-        </div>
+        <ul className={hosts.length > 1 ? 'sheet-hosts is-shared' : 'sheet-hosts'} aria-label={hosts.length > 1 ? 'Hosting clubs' : 'Hosting club'}>
+          {hosts.map((host) => {
+            const handle = instagramHandle(host.club_link)
+            return (
+              <li key={host.club_id} className="sheet-club">
+                <ClubMark name={host.club_name} src={host.club_pfp} />
+                <span>
+                  <a href={safeHttpUrl(host.club_link)} target="_blank" rel="noreferrer">{host.club_name}</a>
+                  {handle && <span className="sheet-handle">@{handle}</span>}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
 
         <h2 id="sheet-title">{event.event_name}</h2>
         {event.free_food && <p className="food-pill is-large">Free food</p>}
@@ -55,10 +63,22 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
           </div>
         </dl>
 
-        {safeHttpUrl(event.post_link) && (
+        {posts.length === 0 && safeHttpUrl(event.post_link) && (
           <p className="post-source">
             <a href={safeHttpUrl(event.post_link)} target="_blank" rel="noreferrer">View original post ↗</a>
           </p>
+        )}
+        {/* list every post on a combined card so none get hidden */}
+        {posts.length > 0 && (
+          <ul className="post-source" aria-label="Posts about this event">
+            {posts.map((post, index) => (
+              <li key={post.post_link || index}>
+                <strong>{post.event_name}</strong> · {post.club_name}
+                {safeHttpUrl(post.post_link) && <> · <a href={safeHttpUrl(post.post_link)} target="_blank" rel="noreferrer">Post ↗</a></>}
+                {safeHttpUrl(post.event_link) && <> · <a href={safeHttpUrl(post.event_link)} target="_blank" rel="noreferrer">Sign up ↗</a></>}
+              </li>
+            ))}
+          </ul>
         )}
 
         <div className="sheet-actions">
@@ -72,10 +92,10 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
           {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
         </div>
 
-        <h3>More from this club</h3>
+        <h3>{hosts.length > 1 ? 'More from these clubs' : 'More from this club'}</h3>
         {related.length > 0
           ? related.map((other) => <EventTile key={other.event_id} event={other} now={now} onOpen={onOpen} />)
-          : <p className="empty">No other upcoming events from this club right now.</p>}
+          : <p className="empty">No other upcoming events from {hosts.length > 1 ? 'these clubs' : 'this club'} right now.</p>}
       </section>
     </div>
   )

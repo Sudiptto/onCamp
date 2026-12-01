@@ -1,5 +1,5 @@
 import { formatLongDate, formatTimeRange, toISODate } from '../dates'
-import { groupByDate, hasClockTime, pickFeatured, whenLabel } from '../filters.js'
+import { groupByDate, hasClockTime, hostLabel, pickFeatured, whenLabel } from '../filters.js'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
 
@@ -23,7 +23,7 @@ export default function HomeView({ events, now, live, title, onOpen }) {
           <button type="button" className="hero" onClick={() => onOpen(featured)}>
             <span className="hero-top">
               <ClubMark name={featured.club_name} src={featured.club_pfp} />
-              <span className="hero-club">{featured.club_name}</span>
+              <span className="hero-club">{hostLabel(featured)}</span>
               {featured.free_food && <span className="food-pill">Free food</span>}
             </span>
             <span className="hero-title">{featured.event_name}</span>

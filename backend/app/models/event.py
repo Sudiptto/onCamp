@@ -26,6 +26,8 @@ class Event(db.Model):
     is_free_food = db.Column(db.Boolean, default=False)
     google_form_url = db.Column(db.String(500), nullable=True)
     source_url = db.Column(db.String(500), nullable=True)
+    # Shared by posts about the same event (co-hosts each posting it). Set to the first post's id. Null = on its own.
+    group_key = db.Column(db.String(255), nullable=True, index=True)
     created_at = db.Column(db.DateTime, server_default=db.func.now())
 
     __table_args__ = (
@@ -56,10 +58,13 @@ class Event(db.Model):
     @classmethod
     def same_day_events(cls, club_id: int, start_time: datetime):
         # all of one club's events on that day
-        return cls.query.filter(
-            cls.club_id == club_id,
-            db.func.date(cls.start_time) == db.func.date(start_time),
-        ).order_by(cls.id).all()
+        return cls.on_day(start_time).filter(cls.club_id == club_id).all()
+
+    @classmethod
+    def on_day(cls, start_time: datetime):
+        # A range instead of date(start_time) so the database can use an index on start_time.
+        day = datetime.combine(start_time.date(), time.min)
+        return cls.query.filter(cls.start_time >= day, cls.start_time < day + timedelta(days=1)).order_by(cls.id)
 
     @classmethod
     def find_duplicate(cls, club_id: int, title: str, start_time: datetime):

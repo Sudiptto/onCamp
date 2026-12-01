@@ -160,7 +160,9 @@ def extract_with_deepseek_metered(
 def _describe(event: Any) -> dict[str, Any]:
     # works for a dict (new post) or an Event row (existing event)
     get = event.get if isinstance(event, dict) else lambda name: getattr(event, name, None)
+    club = get("club")
     return {
+        "club": club if isinstance(club, str) or club is None else club.name,
         "title": get("title"),
         "start_time": get("start_time").isoformat() if get("start_time") else None,
         "end_time": get("end_time").isoformat() if get("end_time") else None,
@@ -170,7 +172,8 @@ def _describe(event: Any) -> dict[str, Any]:
 
 
 def judge_same_event_with_deepseek(new_post: dict[str, Any], candidates: list[Any]) -> int | None:
-    # Returns the id of the existing event this post repeats, or None if it's a different one.
+    # Returns the id of the existing event this post is about, or None if it's a different one. Candidates can be
+    # the club's own events (a reminder) or other clubs' (a co-host posting it too), one call covers both.
     payload = {
         "new_post": {**_describe(new_post), "caption": (new_post.get("caption") or "")[:1500]},
         "existing_events": [{"id": event.id, **_describe(event)} for event in candidates],
@@ -188,3 +191,4 @@ def judge_same_event_with_deepseek(new_post: dict[str, Any], candidates: list[An
     if isinstance(chosen, bool) or chosen not in valid_ids:
         return None
     return chosen
+

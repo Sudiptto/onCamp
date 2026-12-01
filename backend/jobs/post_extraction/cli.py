@@ -66,7 +66,7 @@ def scan_club(club: Club, client: LurkClient, count: int, now: datetime) -> dict
         f"duplicates (skipped) {result['duplicate_events']}"
         + (
             f" | AI duplicate checks {result['ai_duplicate_checks']} "
-            f"(found {result['ai_duplicates_found']})"
+            f"(reminders {result['ai_duplicates_found']}, co-hosts {result['ai_cohosts_found']})"
             if result["ai_duplicate_checks"]
             else ""
         )

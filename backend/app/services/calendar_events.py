@@ -9,8 +9,10 @@ from flask import current_app, has_app_context
 from sqlalchemy import and_, or_, select
 
 from app.college_config import get_college_config
-from app.models import ArchivedEvent, Club, College, Event
+from app.extensions import db
+from app.models import ArchivedEvent, Club, College, Event, EventCohost
 from app.services.event_archive import campus_now
+from app.services.event_matching import EventFacts, collect_groups, merge_views
 
 RANGES = {"1w": 7, "2w": 14, "1m": 30, "semester": 120, "all": None}
 ARCHIVE_DAYS = 120
@@ -51,6 +53,77 @@ def _format_event(event, club):
         "location": event.location,
         "post_link": safe_link(event.source_url),
     }
+
+
+def _host(club):
+    return {
+        "club_id": str(club.id),
+        "club_name": club.name,
+        "club_link": f"https://www.instagram.com/{quote(club.instagram_handle, safe='')}/",
+        "club_pfp": safe_link(club.profile_pic_url),
+    }
+
+
+def group_rows(rows):
+    """(event, club) rows in, [(card, live event ids)] out, soonest first.
+
+    Posts with the same group_key become one card listing every host and post (see event_matching.py).
+    """
+    # oldest live row first, so it's the one the card is built from
+    rows = sorted(rows, key=lambda row: (row[0].__tablename__ != "events", row[0].id))
+    by_key, facts = {}, []
+    for event, club in rows:
+        key = event.post_id if event.post_id and event.post_id not in by_key else f"{event.__tablename__}:{event.id}"
+        fact = EventFacts(
+            key=key,
+            club_id=club.id,
+            title=event.title,
+            start_time=event.start_time,
+            end_time=event.end_time,
+            location=event.location,
+            group=event.group_key,
+        )
+        by_key[fact.key] = (event, club)
+        facts.append(fact)
+
+    post_ids = [event.post_id for event, _club in rows if event.post_id]
+    cohosts = {}
+    if post_ids:
+        found = (
+            db.session.query(EventCohost.post_id, Club)
+            .join(Club, Club.id == EventCohost.club_id)
+            .filter(EventCohost.post_id.in_(post_ids), Club.is_active.is_(True))
+            .order_by(Club.id)
+        )
+        for post_id, club in found:
+            cohosts.setdefault(post_id, []).append(_host(club))
+
+    cards = []
+    for group in collect_groups(facts):
+        members = [by_key[fact.key] for fact in group]
+        views = [_format_event(event, club) for event, club in members]
+        extra = [host for event, _club in members for host in cohosts.get(event.post_id, [])]
+        card = merge_views(views, extra)
+        live_ids = [event.id for event, _club in members if event.__tablename__ == "events"]
+        cards.append(((card["start_datetime"], views[0]["id"] or 0, card["event_id"]), card, live_ids))
+    cards.sort(key=lambda item: item[0])
+    return [(card, ids) for _order, card, ids in cards]
+
+
+def saved_cards(event_ids):
+    """Maps each saved event id that's part of a combined card to (card, every live event id on it)."""
+    keys = {
+        key for (key,) in db.session.query(Event.group_key).filter(Event.id.in_(event_ids), Event.group_key.isnot(None))
+    }
+    if not keys:
+        return {}
+    rows = (
+        Event.query.join(Club, Event.club_id == Club.id)
+        .filter(Event.group_key.in_(keys), Club.is_active.is_(True))
+        .with_entities(Event, Club)
+        .all()
+    )
+    return {event_id: (card, ids) for card, ids in group_rows(rows) for event_id in ids}
 
 
 def _cache_seconds():
@@ -95,14 +168,22 @@ def _query_calendar_events(range_key, club_id, include_past, now, include_recent
         .scalar_subquery()
     )
 
+    # A collab post is saved under whichever club we scanned first. If that club is at another college but one of
+    # ours is on the post, show it here too.
+    cohosted = (
+        select(EventCohost.post_id)
+        .join(Club, Club.id == EventCohost.club_id)
+        .where(Club.college_id == college_id, Club.is_active.is_(True))
+        # the outer query joins clubs too, without this the subquery reuses that row
+        .correlate(None)
+    )
+
     def query_events(model):
         query = model.query.join(Club, model.club_id == Club.id).filter(
-            model.college_id == college_id,
+            or_(model.college_id == college_id, model.post_id.in_(cohosted)),
             model.start_time.isnot(None),
             Club.is_active.is_(True),
         )
-        if club_id is not None:
-            query = query.filter(model.club_id == club_id)
         if include_past:
             query = query.filter(model.start_time >= start_of_today - timedelta(days=ARCHIVE_DAYS))
         elif include_recent and model is ArchivedEvent:
@@ -121,8 +202,11 @@ def _query_calendar_events(range_key, club_id, include_past, now, include_recent
                 query = query.filter(model.start_time < start_of_today + timedelta(days=days + 1))
         return query.with_entities(model, Club).all()
 
-    rows = query_events(Event)
-    if include_past or include_recent:
-        rows += query_events(ArchivedEvent)
-    rows.sort(key=lambda row: (row[0].start_time, row[0].id))
-    return [_format_event(event, club) for event, club in rows]
+    models = [Event, ArchivedEvent] if include_past or include_recent else [Event]
+    rows = [row for model in models for row in query_events(model)]
+
+    cards = [card for card, _ids in group_rows(rows)]
+    # filter after grouping so clubs also get the events they co-host
+    if club_id is not None:
+        cards = [c for c in cards if any(h["club_id"] == str(club_id) for h in c.get("hosts", [c]))]
+    return cards

@@ -33,6 +33,36 @@ Flyer tests: `python -m pytest jobs/tests/test_flyer.py -v` runs offline. `FLYER
 
 Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
 
+## Combining posts about the same event
+
+Clubs post one event more than once, and co-hosts each post it too. Each new post goes through a funnel
+(`app/services/event_matching.py`), and the AI only sees what's left at the end:
+
+1. The database returns that college's events on the same day (indexed range query).
+2. Cheap rules drop what can't be the same event: start times more than 30 minutes apart, clearly different rooms,
+   different numbers in the title ("Part 1" and "Part 2"). A post with no time also needs a similar name plus the same
+   room or a mention of the other club, and if it could belong to two different times it stays on its own.
+3. Cheap rules keep what looks related: a similar name, the same room, or a post naming the other club. At most 8.
+4. One DeepSeek call (`duplicate_prompt.md`) gets the club's own same-day events (is this a reminder?) and the
+   survivors from other clubs (is this a co-host?). Most posts have nothing left and cost no call.
+
+A reminder is merged into the club's original as before. A co-host match saves the new event with the same
+`group_key`, and the site shows the group as one card with every host and post. Nothing is deleted. No answer (AI
+error, bad reply, "not sure") means the event shows on its own. Instagram collab posts (one post id on two accounts)
+add the second club to `event_cohosts` without asking the AI. To undo a bad group, set `group_key` to null.
+
+Building names and campus names used by the room check live in `app/college_config.py`, per college.
+
+### Setup on an existing database
+
+Production doesn't create or change tables on startup. Run this once from `backend` before deploying:
+
+```
+python add_event_groups.py
+```
+
+The web app needs `SELECT` on `event_cohosts`. The sweep needs `SELECT` and `INSERT` on it.
+
 ## Semester club discovery (Azure Functions)
 
 `function_app.py` defines an Azure Functions timer trigger for `jobs.club_discovery.semester_refresh.run_semester_discovery()`. It runs at **12:00 UTC on January 5 and August 5** (`0 0 12 5 1,8 *`). This is a semester-aligned twice-yearly schedule, not an exact 180-day interval. `run_on_startup` is disabled so deploying or restarting the Function App does not unexpectedly trigger a paid discovery run.

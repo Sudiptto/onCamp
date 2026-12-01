@@ -13,22 +13,29 @@ How the schedule fits together (this is the hard part of the cron job):
    archive_past_events() moves finished events to `archived_events`.
 5. A reminder post for an event we already have (same club, same day, same or close title)
    is skipped, and anything it adds (like the room) is copied onto the original. If the
-   title check finds nothing but the club has other events that day, DeepSeek decides
-   (duplicate_prompt.md). If it fails, the post is kept as a new event.
+   title check finds nothing, DeepSeek decides (duplicate_prompt.md). If it fails, the post
+   is kept as a new event.
+   A clearly different start time or room also keeps it, whatever the AI says.
 6. If the caption leaves out the date, time, place, or doesn't look like an event at all,
    and the post has an image, a cheap vision model reads the flyer (flyer.py) and fills the
    gaps. QR codes on the flyer are decoded locally. If vision fails the caption result is
    used, so a flaky vision provider never stalls a club's scan.
+7. Other clubs posting the same event (co-hosts) are checked in that same AI call, after cheap rules in
+   event_matching.py narrow the day's events down to a few. A match saves the new event with a shared group_key, so
+   the site shows one card. A collab post has one post id on both accounts, so we just record the second club as a
+   co-host.
 """
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.extensions import db
-from app.models import ArchivedEvent, Club, ClubActivity, ClubPostCheckpoint, College, Event
+from app.models import ArchivedEvent, Club, ClubActivity, ClubPostCheckpoint, College, Event, EventCohost
 from app.services.event_archive import campus_now, event_has_passed
-from app.services.event_dedupe import fill_missing_fields
+from app.services.event_dedupe import fill_missing_fields, titles_match
+from app.services.event_matching import EventFacts, conflict, partners, times_conflict
 from jobs.activity_check.buckets import ACTIVE_CHECK_INTERVAL_DAYS
 from jobs.post_extraction.ai import (
     ExtractionError,
@@ -119,26 +126,107 @@ def _save_checkpoint(
     return checkpoint
 
 
-def _find_original(club: Club, details: dict[str, Any], caption: str, judge: Any, counts: dict[str, int]):
-    # Title check first since it's free. Only ask the AI if the club has other events that day.
-    original = Event.find_duplicate(club.id, details["title"], details["start_time"])
-    if original is not None:
-        return original
+# the time we add to a title when a club has two sessions with the same name in one day
+_SESSION_SUFFIX = re.compile(r" \(\d{1,2}(?::\d\d)? [AP]M\)$")
 
-    candidates = Event.same_day_events(club.id, details["start_time"])
+
+def _facts(source: Any, club: Club) -> EventFacts:
+    # works for the extracted dict (a new post) or an Event row
+    get = source.get if isinstance(source, dict) else lambda name: getattr(source, name)
+    return EventFacts(
+        key=get("post_id") or "new",
+        club_id=club.id,
+        title=_SESSION_SUFFIX.sub("", get("title")),
+        start_time=get("start_time"),
+        end_time=get("end_time"),
+        location=get("location"),
+        description=get("description"),
+        club_name=club.name,
+        club_handle=club.instagram_handle,
+        group=get("group_key"),
+    )
+
+
+def _find_match(club: Club, details: dict[str, Any], caption: str, judge: Any, counts: dict[str, int]):
+    """Returns (original, partner), at most one of them set.
+
+    original: this club already listed the event, so the post is a reminder.
+    partner: another club listed it, so the new event joins that one's group.
+    """
+    day = (
+        Event.on_day(details["start_time"])
+        .join(Club, Event.club_id == Club.id)
+        .filter(Event.college_id == club.college_id, Club.is_active.is_(True))
+        .all()
+    )
+    new = _facts(details, club)
+    mine = [event for event in day if event.club_id == club.id]
+
+    # Title check first since it's free. "Tabling" at 11 and "Tabling" at 4 are two sessions, not a reminder.
+    same_name = [event for event in mine if titles_match(_SESSION_SUFFIX.sub("", event.title), new.title)]
+    for event in same_name:
+        if not times_conflict(_facts(event, club), new):
+            return event, None
+    if same_name:
+        mine = []
+
+    # The funnel: only other clubs' events that could be this one reach the AI, see event_matching.py.
+    others = {event.post_id: event for event in day if event.club_id != club.id and event.post_id}
+    theirs = [others[f.key] for f in partners(new, [_facts(event, event.club) for event in others.values()])]
+
+    candidates = mine + theirs
     if not candidates:
-        return None
+        return None, None
     counts["ai_checks"] += 1
     try:
-        chosen_id = judge({**details, "caption": caption}, candidates)
+        chosen_id = judge({**details, "club": club.name, "caption": caption}, candidates)
     except ExtractionError as exc:
         # If the AI is down, treat the post as new. A leftover duplicate beats a lost event.
-        logger.warning("Duplicate check skipped for %r: %s", details["title"], exc)
-        return None
-    original = next((event for event in candidates if event.id == chosen_id), None)
-    if original is not None:
-        counts["ai_duplicates"] += 1
-    return original
+        logger.warning("Same event check skipped for %r: %s", details["title"], exc)
+        return None, None
+    chosen = next((event for event in candidates if event.id == chosen_id), None)
+    if chosen is None:
+        return None, None
+    if chosen.club_id != club.id:
+        # already passed every rule in partners(), so the AI's yes is enough
+        counts["ai_cohosts"] += 1
+        return None, chosen
+    reason = conflict(_facts(chosen, club), new)
+    # a reworded reminder might drop "Part 2", so only time and place can overrule the AI here
+    if reason in ("different start time", "different place"):
+        logger.warning("Kept %r as its own event despite the AI match: %s", details["title"], reason)
+        return None, None
+    counts["ai_duplicates"] += 1
+    return chosen, None
+
+
+def _join_group(event: Event, partner: Event) -> None:
+    # the group is named after the first post in it, which survives archiving
+    partner.group_key = partner.group_key or partner.post_id
+    event.group_key = partner.group_key
+
+
+def _session_title(club: Club, title: str, start_time: datetime) -> str:
+    # the database only allows one title per club per day, so add the time to the second one
+    taken = {event.title.lower() for event in Event.same_day_events(club.id, start_time)}
+    if title.lower() not in taken:
+        return title
+    clock = start_time.strftime("%I:%M %p").lstrip("0")
+    suffix = f" ({clock})"
+    return title[: 255 - len(suffix)] + suffix
+
+
+def _record_cohosts(club: Club, post_ids: list[str]) -> None:
+    """If a post is already saved under another club it's a collab, so add this club as a co-host."""
+    shared = {
+        post_id
+        for model in (Event, ArchivedEvent)
+        for (post_id,) in db.session.query(model.post_id).filter(model.post_id.in_(post_ids), model.club_id != club.id)
+    }
+    for post_id in sorted(shared):
+        if db.session.get(EventCohost, (post_id, club.id)) is None:
+            db.session.add(EventCohost(post_id=post_id, club_id=club.id))
+    db.session.commit()
 
 
 def _add_missing_time(original: Event, start_time: datetime) -> None:
@@ -194,6 +282,7 @@ def process_club_posts(
     college = db.session.get(College, club.college_id)
     recent = extract_recent_posts(raw_medias, count)
     recent_ids = [post["post_id"] for post in recent]
+    _record_cohosts(club, recent_ids)
 
     checkpoint = ClubPostCheckpoint.query.filter_by(club_id=club.id).first()
     seen_ids = {
@@ -213,7 +302,7 @@ def process_club_posts(
     # looked up here, not in the signature, so tests can swap it out
     judge = duplicate_judge or judge_same_event_with_deepseek
     read_flyer = flyer_reader or read_post_flyer
-    ai_counts = {"ai_checks": 0, "ai_duplicates": 0}
+    ai_counts = {"ai_checks": 0, "ai_duplicates": 0, "ai_cohosts": 0}
     flyer_counts = {"flyer_reads": 0, "flyers_used": 0, "flyer_errors": 0, "flyer_mismatches": 0}
     error = None
     for post in new_posts:
@@ -232,34 +321,38 @@ def process_club_posts(
             undated_events += 1  # without a date we can't tell if it's upcoming
         elif event_has_passed(details["start_time"], details["end_time"], local_now):
             past_events += 1
-        elif (original := _find_original(club, details, post["caption"], judge, ai_counts)):
-            # Reminder for an event we already have. Skip it but keep any new info, like the room.
-            _add_missing_time(original, details["start_time"])
-            fill_missing_fields(
-                original,
-                location=details["location"],
-                end_time=details["end_time"],
-                google_form_url=form_url,
-                description=details["description"],
-                is_free_food=details["has_free_food"],
-            )
-            duplicate_events += 1
         else:
-            event = Event(
-                club_id=club.id,
-                college_id=club.college_id,
-                post_id=post["post_id"],
-                title=details["title"],
-                description=details["description"],
-                start_time=details["start_time"],
-                end_time=details["end_time"],
-                location=details["location"],
-                is_free_food=details["has_free_food"],
-                google_form_url=form_url,
-                source_url=post["post_url"],
-            )
-            db.session.add(event)
-            events.append(event)
+            original, partner = _find_match(club, details, post["caption"], judge, ai_counts)
+            if original is not None:
+                # Reminder for an event we already have. Skip it but keep any new info, like the room.
+                _add_missing_time(original, details["start_time"])
+                fill_missing_fields(
+                    original,
+                    location=details["location"],
+                    end_time=details["end_time"],
+                    google_form_url=form_url,
+                    description=details["description"],
+                    is_free_food=details["has_free_food"],
+                )
+                duplicate_events += 1
+            else:
+                event = Event(
+                    club_id=club.id,
+                    college_id=club.college_id,
+                    post_id=post["post_id"],
+                    title=_session_title(club, details["title"], details["start_time"]),
+                    description=details["description"],
+                    start_time=details["start_time"],
+                    end_time=details["end_time"],
+                    location=details["location"],
+                    is_free_food=details["has_free_food"],
+                    google_form_url=form_url,
+                    source_url=post["post_url"],
+                )
+                if partner is not None:
+                    _join_group(event, partner)
+                db.session.add(event)
+                events.append(event)
 
         checkpoint = _save_checkpoint(checkpoint, club.id, now, post["post_id"], posted_at)
         db.session.commit()
@@ -280,6 +373,7 @@ def process_club_posts(
         "duplicate_events": duplicate_events,
         "ai_duplicate_checks": ai_counts["ai_checks"],
         "ai_duplicates_found": ai_counts["ai_duplicates"],
+        "ai_cohosts_found": ai_counts["ai_cohosts"],
         **flyer_counts,
         "error": error,
     }

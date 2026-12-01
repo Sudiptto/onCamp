@@ -790,6 +790,8 @@ h1 {
 
 .tile-club-name { overflow: hidden; color: var(--purple); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
+.tile-club-name.is-shared { white-space: normal; }
+
 .tile-when { color: var(--gold-deep); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 
 .tile-when.is-soon { color: #b4421f; }
@@ -898,6 +900,17 @@ h1 {
 
 .sheet-club { display: flex; align-items: center; gap: 10px; padding-right: 44px; }
 
+.sheet-hosts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+/* keep 5 hosts from pushing the event name off screen */
+.sheet-hosts.is-shared { display: flex; flex-wrap: wrap; gap: 8px 16px; padding-right: 44px; }
+
+.sheet-hosts.is-shared .sheet-club { padding-right: 0; font-size: 0.9rem; }
+
+.sheet-hosts.is-shared .avatar { width: 28px; height: 28px; flex: none; font-size: 0.7rem; }
+
+.sheet-hosts.is-shared .sheet-handle { display: none; }
+
 .sheet-handle { display: block; color: var(--muted); font-size: 0.85rem; }
 
 .sheet-facts { display: grid; gap: 12px; margin: 16px 0; }
@@ -910,7 +923,8 @@ h1 {
 
 .sheet-facts dd span { display: block; color: var(--muted); font-weight: 400; }
 
-.post-source { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f6effb; font-size: 0.9rem; }
+.post-source { display: grid; gap: 4px; margin: 0; list-style: none; overflow-wrap: anywhere; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f6effb; font-size: 0.9rem; }
+.post-source a { white-space: nowrap; }
 
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
 

@@ -1,3 +1,4 @@
+import { hostsOf } from './filters.js'
 import { safeHttpUrl } from './links.js'
 
 // Event times come from the backend as campus local time with no timezone.
@@ -49,7 +50,7 @@ export function calendarWindow(event) {
 }
 
 function description(event) {
-  const lines = [`Hosted by ${event.club_name}.`]
+  const lines = [`Hosted by ${hostsOf(event).map((host) => host.club_name).join(', ')}.`]
   if (event.free_food) lines.push('Free food!')
   if (event.post_link) lines.push(`Original post: ${event.post_link}`)
   if (event.event_link) lines.push(`Sign up: ${event.event_link}`)
