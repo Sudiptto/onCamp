@@ -9,7 +9,7 @@
   --purple: #4a2268;
   --purple-deep: #311546;
   --gold: #e2b340;
-  --gold-deep: #9a7430;
+  --gold-deep: #86642a;
   --cream: #f3ecdf;
   --paper: #fffdf8;
   --ink: #241427;
@@ -261,7 +261,7 @@ h1 {
 }
 
 .day.is-outside {
-  color: #b3a59a;
+  color: #7a6d62;
   background: #fbf7f1;
 }
 
@@ -355,6 +355,8 @@ h1 {
 
 .day-dot.is-food {
   background: var(--gold);
+  border-radius: 1px;
+  transform: rotate(45deg);
 }
 
 .day-chip,
@@ -373,6 +375,18 @@ h1 {
 .day-chip.is-food {
   background: var(--gold);
   color: #3a2a08;
+}
+
+/* Free food is shown by an icon too, not only by colour. */
+.day-chip-icon {
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  vertical-align: -1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 
 .day-more {
@@ -683,6 +697,12 @@ h1 {
 .btn:focus-visible,
 .sheet-close:focus-visible,
 .club-pill:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Any focusable element without its own ring still gets a visible one. */
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Read by screen readers, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .quick-filters { display: flex; gap: 8px; padding: 2px 2px 12px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 
