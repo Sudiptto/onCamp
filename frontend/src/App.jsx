@@ -527,10 +527,11 @@ export default function App() {
                               hasSaved ? 'has-saved' : '',
                             ].filter(Boolean).join(' ')}
                             aria-pressed={iso === selected}
-                            aria-label={`${formatLongDate(iso)}, ${dayEvents.length} events${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}`}
                             onClick={() => focusDate(iso)}
                           >
-                            <span className="day-top">
+                            {/* Visible event names stay in the button's name so voice control can use them. */}
+                            <span className="sr-only">{formatLongDate(iso)}</span>
+                            <span className="day-top" aria-hidden="true">
                               <span className="day-number">{date.getDate()}</span>
                             </span>
                             {dayEvents.length > 0 && (
@@ -539,12 +540,20 @@ export default function App() {
                             <span className="day-chips">
                               {dayEvents.slice(0, 2).map((event) => (
                                 <span key={event.event_id} className={event.free_food ? 'day-chip is-food' : 'day-chip'}>
+                                  {event.free_food && (
+                                    <svg className="day-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                      <path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3v10" />
+                                    </svg>
+                                  )}
                                   {event.event_name}
                                 </span>
                               ))}
                               {dayEvents.length > 2 && (
-                                <span className="day-more">+{dayEvents.length - 2}</span>
+                                <span className="day-more" aria-hidden="true">+{dayEvents.length - 2}</span>
                               )}
+                            </span>
+                            <span className="sr-only">
+                              {`, ${dayEvents.length} ${dayEvents.length === 1 ? 'event' : 'events'}${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}`}
                             </span>
                           </button>
                         )
