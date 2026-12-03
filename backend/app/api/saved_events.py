@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api import api_bp
 from app.api.auth_helpers import csrf_required, current_user, login_required
 from app.extensions import db
-from app.models import Event, SavedEvent
+from app.models import Event, SavedEvent, SaveLog
 from app.services.calendar_events import saved_cards
 
 
@@ -60,7 +60,8 @@ def save_event():
     if not isinstance(event_id, int) or isinstance(event_id, bool) or event_id < 1:
         return jsonify({"error": "Send the id of the event to save."}), 400
 
-    if db.session.get(Event, event_id) is None:
+    event = db.session.get(Event, event_id)
+    if event is None:
         return jsonify({"error": "That event doesn't exist or has already happened."}), 404
 
     user = current_user()
@@ -70,6 +71,8 @@ def save_event():
 
     saved = SavedEvent(user_id=user.id, event_id=event_id)
     db.session.add(saved)
+    # Same commit as the save, so a rejected duplicate doesn't get logged either.
+    db.session.add(SaveLog(user_id=user.id, event_id=event_id, club_id=event.club_id, action="save"))
     try:
         db.session.commit()
     except IntegrityError:
@@ -94,6 +97,11 @@ def unsave_event(event_id):
     cards = saved_cards([event_id])
     event_ids = cards[event_id][1] if event_id in cards else [event_id]
     # Filtering on the session's user id is what stops one user from removing another's save.
+    removed = SavedEvent.query.join(Event).filter(
+        SavedEvent.user_id == user_id, SavedEvent.event_id.in_(event_ids)
+    ).with_entities(SavedEvent.event_id, Event.club_id).all()
+    for removed_id, club_id in removed:
+        db.session.add(SaveLog(user_id=user_id, event_id=removed_id, club_id=club_id, action="unsave"))
     SavedEvent.query.filter(
         SavedEvent.user_id == user_id, SavedEvent.event_id.in_(event_ids)
     ).delete(synchronize_session=False)
