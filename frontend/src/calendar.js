@@ -88,16 +88,12 @@ function fold(line) {
   return parts.join('\r\n ')
 }
 
-export function buildIcs(event, now = new Date()) {
+function eventIcsLines(event, now) {
   const { allDay, start, end } = calendarWindow(event)
 
   // No TZID on purpose. A floating time shows at 5:00 PM on whatever calendar opens it,
   // which is right for people on campus and avoids shipping a VTIMEZONE block.
   const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//onCamp//Events//EN',
-    'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:${event.event_id}@oncamp`,
     `DTSTAMP:${stamp(now, true)}Z`,
@@ -111,19 +107,42 @@ export function buildIcs(event, now = new Date()) {
   // would start a new ICS property, so only a real http(s) link with no breaks goes in.
   const postUrl = safeHttpUrl(event.post_link)
   if (postUrl && !/[\r\n]/.test(postUrl)) lines.push(`URL:${postUrl}`)
-  lines.push('END:VEVENT', 'END:VCALENDAR')
+  lines.push('END:VEVENT')
+  return lines
+}
 
+export function buildIcsEvents(events, now = new Date()) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//onCamp//Events//EN',
+    'CALSCALE:GREGORIAN',
+    ...events.flatMap((event) => eventIcsLines(event, now)),
+    'END:VCALENDAR',
+  ]
   return lines.map(fold).join('\r\n') + '\r\n'
 }
 
-export function downloadIcs(event) {
-  const blob = new Blob([buildIcs(event)], { type: 'text/calendar;charset=utf-8' })
+export function buildIcs(event, now = new Date()) {
+  return buildIcsEvents([event], now)
+}
+
+function downloadCalendar(contents, filename) {
+  const blob = new Blob([contents], { type: 'text/calendar;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `${event.event_name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
+}
+
+export function downloadIcs(event) {
+  downloadCalendar(buildIcs(event), `${event.event_name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`)
+}
+
+export function downloadIcsEvents(events) {
+  downloadCalendar(buildIcsEvents(events), 'oncamp-saved-events.ics')
 }

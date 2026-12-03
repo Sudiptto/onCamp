@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildIcs, calendarWindow, googleCalendarUrl } from './calendar.js'
+import { buildIcs, buildIcsEvents, calendarWindow, googleCalendarUrl } from './calendar.js'
 
 const event = {
   event_id: 'post:abc123',
@@ -74,4 +74,16 @@ test('ics file folds long lines', () => {
   const longName = { ...event, event_name: 'A'.repeat(200) }
   const lines = buildIcs(longName).split('\r\n')
   assert.ok(lines.every((line) => line.length <= 75))
+})
+
+test('bulk export includes each event in one calendar with its own date and UID', () => {
+  const second = { ...event, event_id: 'post:second', event_name: 'All day', date: '2026-11-13', start_time: '00:00', end_time: null }
+  const ics = buildIcsEvents([event, second], new Date('2026-11-09T12:00:00Z'))
+  assert.equal((ics.match(/BEGIN:VCALENDAR/g) || []).length, 1)
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 2)
+  assert.match(ics, /UID:post:abc123@oncamp\r\n/)
+  assert.match(ics, /UID:post:second@oncamp\r\n/)
+  assert.match(ics, /DTSTART:20261112T170000\r\n/)
+  assert.match(ics, /DTSTART;VALUE=DATE:20261113\r\n/)
+  assert.match(ics, /DTEND;VALUE=DATE:20261114\r\n/)
 })

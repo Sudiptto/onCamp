@@ -38,6 +38,8 @@ test('saved panel previews the earliest three events and offers the full list', 
 
   assert.match(html, /4 saved/)
   assert.match(html, /View all saved/)
+  assert.match(html, /Export saved events \(.ics\)/)
+  assert.match(html, /import into Google Calendar/)
   assert.ok(html.indexOf('Event 1') < html.indexOf('Event 2'))
   assert.ok(html.indexOf('Event 2') < html.indexOf('Event 3'))
   assert.doesNotMatch(html, /Event 4/)

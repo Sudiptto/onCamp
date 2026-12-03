@@ -4,35 +4,31 @@ import { fetchClubOptions, fetchEvents, fetchStats } from './api'
 import AccountMenu from './components/auth/AccountMenu'
 import AuthForm from './components/auth/AuthForm'
 import ClubDirectory from './components/ClubDirectory'
-import ClubMark from './components/ClubMark'
 import ClubsView from './components/ClubsView'
+import DateEventsSidebar from './components/DateEventsSidebar'
 import EventDetail from './components/EventDetail'
 import FoodView from './components/FoodView'
 import HomeView from './components/HomeView'
 import QuickFilters from './components/QuickFilters'
 import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
-import { downloadIcs, googleCalendarUrl } from './calendar'
+import { downloadIcsEvents } from './calendar'
 import { useAuth } from './context/AuthContext'
 import {
   countFoodThisWeek,
   hostedBy,
-  hostsOf,
   matchesQuickFilter,
   moreFromClub,
   sameClub,
   sortEvents,
   summarizeClubs,
 } from './filters.js'
-import { safeHttpUrl } from './links.js'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
   formatLongDate,
-  formatTimeRange,
   monthLabel,
   monthMatrix,
-  relativeDayLabel,
   toISODate,
 } from './dates'
 
@@ -45,59 +41,6 @@ const RANGES = [
 ]
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-function EventCard({ event, today, selected, saved, onSelect, onToggleSave }) {
-  return (
-    <article className={selected ? 'event-card is-selected' : 'event-card'}>
-      <button type="button" className="event-select" onClick={() => onSelect(event.date)}>
-        <ClubMark name={event.club_name} src={event.club_pfp} />
-        <span>
-          <span className="event-kicker">
-            {formatLongDate(event.date)}
-            <span className="when-badge">{relativeDayLabel(event.date, today)}</span>
-            {event.free_food && <span className="food-badge">Free food</span>}
-          </span>
-          <strong>{event.event_name}</strong>
-          <span className="event-when">{formatTimeRange(event.start_time, event.end_time)}</span>
-          <span className="event-where">{event.location || 'Location not specified'}</span>
-        </span>
-      </button>
-      <div className="event-links">
-        {hostsOf(event).map((host) => (
-          <a key={host.club_id} href={safeHttpUrl(host.club_link)} target="_blank" rel="noreferrer">
-            {host.club_name}
-          </a>
-        ))}
-        {(event.posts ?? [event]).map((post, index, all) => safeHttpUrl(post.post_link) && (
-          <a key={post.post_link} href={safeHttpUrl(post.post_link)} target="_blank" rel="noreferrer">
-            {all.length > 1 ? `Post ${index + 1}` : 'Post'}
-          </a>
-        ))}
-        {safeHttpUrl(event.event_link) && (
-          <a href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">
-            Sign up
-          </a>
-        )}
-        <a href={googleCalendarUrl(event)} target="_blank" rel="noreferrer">
-          Google Calendar
-        </a>
-        <button type="button" className="link-button" onClick={() => downloadIcs(event)}>
-          .ics
-        </button>
-        {event.id != null && (
-          <button
-            type="button"
-            className={saved ? 'save-button is-saved' : 'save-button'}
-            aria-pressed={saved}
-            onClick={() => onToggleSave(event)}
-          >
-            {saved ? 'Saved' : 'Save'}
-          </button>
-        )}
-      </div>
-    </article>
-  )
-}
 
 const formatCount = (n) => (n >= 1000 ? `${n / 1000}K+` : `${n}+`)
 
@@ -253,10 +196,6 @@ export default function App() {
     }
     return grouped
   }, [events])
-  const scheduleDays = useMemo(
-    () => [...byDate.keys()].sort().map((date) => ({ date, events: byDate.get(date) })),
-    [byDate],
-  )
 
   // archive and saved aren't "what's on now" views, so they skip the happening-today stuff
   const live = mode === 'upcoming' && !savedOnly
@@ -341,10 +280,12 @@ export default function App() {
   }
 
   const viewLabel = savedOnly
-    ? 'Saved'
+    ? 'All Saved Calendar Events'
     : mode === 'archive'
       ? 'Past semester'
       : RANGES.find((item) => item.id === range)?.label
+  const viewLoading = savedOnly ? savedLoading : loading
+  const viewError = savedOnly ? (savedLoadError ? 'Saved events unavailable.' : '') : error
 
   const unlockBanner = payload?.limited && !savedOnly && (
     <div className="unlock-banner" role="note">
@@ -403,15 +344,22 @@ export default function App() {
               <div className="mode-switch" role="group" aria-label="Which events">
                 <button
                   type="button"
-                  aria-pressed={mode === 'upcoming'}
-                  onClick={() => setMode('upcoming')}
+                  aria-pressed={!savedOnly && mode === 'upcoming'}
+                  onClick={() => { setSavedOnly(false); setMode('upcoming') }}
                 >
                   Upcoming
                 </button>
                 <button
                   type="button"
-                  aria-pressed={mode === 'archive'}
-                  onClick={() => (user ? setMode('archive') : openSignIn('Sign in with Google to browse past events.'))}
+                  aria-pressed={!savedOnly && mode === 'archive'}
+                  onClick={() => {
+                    if (!user) {
+                      openSignIn('Sign in with Google to browse past events.')
+                      return
+                    }
+                    setSavedOnly(false)
+                    setMode('archive')
+                  }}
                 >
                   Archive
                 </button>
@@ -457,16 +405,28 @@ export default function App() {
         )}
 
         {showFilters && savedOnly && (
-          <button type="button" className="saved-panel-all" onClick={() => setSavedOnly(false)}>
-            Back to all events
-          </button>
+          <div>
+            <div className="saved-panel-actions">
+              <button type="button" className="saved-panel-all" onClick={() => setSavedOnly(false)}>
+                Back to all events
+              </button>
+              {savedEvents.length > 0 && !savedLoading && !savedLoadError && (
+                <button type="button" className="saved-panel-action" onClick={() => downloadIcsEvents(savedEvents)}>
+                  Export saved events (.ics)
+                </button>
+              )}
+            </div>
+            {savedEvents.length > 0 && !savedLoading && !savedLoadError && (
+              <p className="saved-export-help">Download, then import into Google Calendar.</p>
+            )}
+          </div>
         )}
 
         {showFilters && (
-          <p className="status-line">
-            {loading && 'Loading events…'}
-            {!loading && error && error}
-            {!loading && !error && `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${viewLabel}${!savedOnly && foodCount && !foodOnly ? ` · ${foodCount} with free food` : ''}`}
+          <p className={`status-line${savedOnly ? ' is-saved' : ''}`}>
+            {viewLoading && 'Loading events…'}
+            {!viewLoading && viewError && viewError}
+            {!viewLoading && !viewError && `${events.length} ${events.length === 1 ? 'event' : 'events'} · ${viewLabel}${!savedOnly && foodCount && !foodOnly ? ` · ${foodCount} with free food` : ''}`}
           </p>
         )}
         {tab !== 'directory' && clubsError && <p className="status-line" role="alert">{clubsError}</p>}
@@ -514,6 +474,9 @@ export default function App() {
         {tab === 'directory' && <ClubDirectory onBack={closeDirectory} />}
 
         {tab === 'calendar' && (
+          <>
+          {unlockBanner}
+          {saveError && <p className="empty" role="alert">{saveError}</p>}
           <div className="layout">
             <section className="calendar" aria-label="Month calendar">
               <div className="calendar-nav">
@@ -529,86 +492,73 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="weekday-row">
-                {WEEKDAYS.map((day) => (
-                  <span key={day}>{day}</span>
-                ))}
-              </div>
+              <div className="calendar-grid-scroll">
+                <div className="weekday-row">
+                  {WEEKDAYS.map((day) => (
+                    <span key={day}>{day}</span>
+                  ))}
+                </div>
 
-              <div className="weeks">
-                {weeks.map((week) => (
-                  <div key={toISODate(week[0])} className="week">
-                    {week.map((date) => {
-                      const iso = toISODate(date)
-                      const dayEvents = byDate.get(iso) ?? []
-                      const hasFood = dayEvents.some((event) => event.free_food)
-                      const hasSaved = dayEvents.some((event) => savedIds.has(event.event_id))
-                      const outside = date.getMonth() !== cursor.month
-                      return (
-                        <button
-                          key={iso}
-                          type="button"
-                          className={[
-                            'day',
-                            outside ? 'is-outside' : '',
-                            iso === today ? 'is-today' : '',
-                            iso === selected ? 'is-selected' : '',
-                            hasFood ? 'has-food' : '',
-                            hasSaved ? 'has-saved' : '',
-                          ].filter(Boolean).join(' ')}
-                          aria-pressed={iso === selected}
-                          aria-label={`${formatLongDate(iso)}, ${dayEvents.length} events${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}`}
-                          onClick={() => focusDate(iso)}
-                        >
-                          <span className="day-top">
-                            <span className="day-number">{date.getDate()}</span>
-                          </span>
-                          {dayEvents.length > 0 && (
-                            <span className={hasFood ? 'day-dot is-food' : 'day-dot'} aria-hidden="true" />
-                          )}
-                          <span className="day-chips">
-                            {dayEvents.slice(0, 2).map((event) => (
-                              <span key={event.event_id} className={event.free_food ? 'day-chip is-food' : 'day-chip'}>
-                                {event.event_name}
-                              </span>
-                            ))}
-                            {dayEvents.length > 2 && (
-                              <span className="day-more">+{dayEvents.length - 2}</span>
+                <div className="weeks">
+                  {weeks.map((week) => (
+                    <div key={toISODate(week[0])} className="week">
+                      {week.map((date) => {
+                        const iso = toISODate(date)
+                        const dayEvents = byDate.get(iso) ?? []
+                        const hasFood = dayEvents.some((event) => event.free_food)
+                        const hasSaved = dayEvents.some((event) => savedIds.has(event.event_id))
+                        const outside = date.getMonth() !== cursor.month
+                        return (
+                          <button
+                            key={iso}
+                            type="button"
+                            className={[
+                              'day',
+                              outside ? 'is-outside' : '',
+                              iso === today ? 'is-today' : '',
+                              iso === selected ? 'is-selected' : '',
+                              hasFood ? 'has-food' : '',
+                              hasSaved ? 'has-saved' : '',
+                            ].filter(Boolean).join(' ')}
+                            aria-pressed={iso === selected}
+                            aria-label={`${formatLongDate(iso)}, ${dayEvents.length} events${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}`}
+                            onClick={() => focusDate(iso)}
+                          >
+                            <span className="day-top">
+                              <span className="day-number">{date.getDate()}</span>
+                            </span>
+                            {dayEvents.length > 0 && (
+                              <span className={hasFood ? 'day-dot is-food' : 'day-dot'} aria-hidden="true" />
                             )}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                ))}
+                            <span className="day-chips">
+                              {dayEvents.slice(0, 2).map((event) => (
+                                <span key={event.event_id} className={event.free_food ? 'day-chip is-food' : 'day-chip'}>
+                                  {event.event_name}
+                                </span>
+                              ))}
+                              {dayEvents.length > 2 && (
+                                <span className="day-more">+{dayEvents.length - 2}</span>
+                              )}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 
-            <section className="schedule" aria-label="Events in this view">
-              <h2>{savedOnly ? 'Saved' : mode === 'archive' ? 'Archive' : 'Schedule'}</h2>
-              {unlockBanner}
-              {saveError && <p className="empty" role="alert">{saveError}</p>}
-              {!loading && !error && events.length === 0 && <p className="empty">{emptyText}</p>}
-              <div className="schedule-list">
-                {scheduleDays.map((day) => (
-                  <section key={day.date} className="schedule-day" aria-label={formatLongDate(day.date)}>
-                    <h3>{formatLongDate(day.date)}</h3>
-                    {day.events.map((event) => (
-                      <EventCard
-                        key={event.event_id}
-                        event={event}
-                        today={today}
-                        selected={event.date === selected}
-                        saved={savedIds.has(event.event_id)}
-                        onSelect={focusDate}
-                        onToggleSave={onToggleSave}
-                      />
-                    ))}
-                  </section>
-                ))}
-              </div>
-            </section>
+            <DateEventsSidebar
+              date={selected}
+              events={byDate.get(selected) ?? []}
+              now={now}
+              loading={viewLoading}
+              error={viewError}
+              onOpen={setDetail}
+            />
           </div>
+          </>
         )}
       </main>
 

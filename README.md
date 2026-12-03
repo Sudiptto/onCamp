@@ -68,6 +68,8 @@ npm run dev
 Vite runs at `http://localhost:5173`.
 
 The calendar reads events from the backend database through the `/api` proxy.
+Select a date to see its events and open one for details. Saved events can be
+exported as an `.ics` file for import into Google Calendar or another calendar.
 The public calendar also shows recorded events from the previous seven days;
 the longer archive requires sign-in.
 The club count opens a directory of active Hunter clubs. `GET /api/clubs`
