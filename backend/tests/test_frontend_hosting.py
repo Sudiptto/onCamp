@@ -9,7 +9,10 @@ def test_frontend_and_api_share_origin(client, app, tmp_path, monkeypatch):
     app.config["FRONTEND_DIST_DIR"] = str(tmp_path)
 
     assert b"onCamp" in client.get("/").data
-    assert client.get("/assets/app.js").status_code == 200
+    asset = client.get("/assets/app.js")
+    assert asset.status_code == 200
+    assert "max-age=31536000" in asset.headers["Cache-Control"]
+    assert "max-age" not in client.get("/").headers.get("Cache-Control", "")
     assert client.get("/assets/missing.js").status_code == 404
     assert client.get("/api/not-a-route").status_code == 404
 

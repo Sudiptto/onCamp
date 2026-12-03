@@ -195,6 +195,22 @@ same IP ranges), set `ORIGIN_AUTH_SECRET` to a long random value and add a Cloud
 Request Header Transform Rule that sets `X-Origin-Auth` to the same value on every request
 to the API hostname. Deploy the rule first, then the setting, or the site returns 403.
 
+#### Cloudflare setup checklist (free plan)
+
+Do these in order. Steps 1–6 are dashboard and Azure settings; no code changes.
+
+1. Add the domain to Cloudflare and switch the registrar's nameservers to the two Cloudflare gives you.
+2. In Cloudflare, create a free Origin Certificate (SSL/TLS → Origin Server). In Azure, add the
+   domain to the Container App as a custom domain using that certificate. Add the TXT record
+   Azure asks for, and a proxied (orange cloud) CNAME pointing to the `*.azurecontainerapps.io` host.
+3. SSL/TLS mode **Full (strict)**, and turn on **Always Use HTTPS**.
+4. Add the domain to the Google OAuth client's authorized JavaScript origins.
+5. Create the `X-Origin-Auth` Transform Rule, then set `ORIGIN_AUTH_SECRET` on the Container App.
+   Set `CLOUDFLARE_PROXY_CIDRS` from [cloudflare.com/ips](https://www.cloudflare.com/ips/).
+   The old Static Web Apps site calls the Container App directly, so it stops working at this step.
+6. Turn on Web Analytics (automatic setup). The CSP already allows its beacon. Optionally add a
+   rate limiting rule for `/api/auth/` and test Bot Fight Mode before leaving it on.
+
 ## Branch convention
 
 ```text

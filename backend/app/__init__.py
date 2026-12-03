@@ -110,8 +110,10 @@ def create_app(config_overrides: dict | None = None) -> Flask:
 
     @app.get("/assets/<path:filename>")
     def frontend_assets(filename):
+        # Vite puts a content hash in every asset name, so a file never changes under the same
+        # name. Caching for a year lets Cloudflare serve them from its edge instead of Azure.
         return send_from_directory(
-            os.path.join(app.config["FRONTEND_DIST_DIR"], "assets"), filename
+            os.path.join(app.config["FRONTEND_DIST_DIR"], "assets"), filename, max_age=31536000
         )
 
     @app.errorhandler(429)
