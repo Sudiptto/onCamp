@@ -13,6 +13,7 @@ import QuickFilters from './components/QuickFilters'
 import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcsEvents } from './calendar'
+import { allowCalendarAction } from './calendarAccess'
 import { useAuth } from './context/AuthContext'
 import {
   countFoodThisWeek,
@@ -235,6 +236,11 @@ export default function App() {
     setMode('upcoming')
     setSavedOnly(true)
     if (savedEvents.length) focusDate(closestDate(savedEvents, today))
+  }
+
+  // gate for the calendar buttons
+  function onCalendarAction(click) {
+    return allowCalendarAction(user, click, openSignIn)
   }
 
   async function onToggleSave(event) {
@@ -571,6 +577,7 @@ export default function App() {
           related={relatedEvents}
           onClose={() => setDetail(null)}
           onToggleSave={onToggleSave}
+          onCalendarAction={onCalendarAction}
           onOpen={setDetail}
         />
       )}
