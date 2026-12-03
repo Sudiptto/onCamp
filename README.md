@@ -72,6 +72,8 @@ Select a date to see its events and open one for details. Saved events can be
 exported as an `.ics` file for import into Google Calendar or another calendar.
 The public calendar also shows recorded events from the previous seven days;
 the longer archive requires sign-in.
+Adding an event to Google Calendar or downloading its `.ics` file also
+requires sign-in.
 The club count opens a directory of active Hunter clubs. `GET /api/clubs`
 returns their names, profile images, Instagram handles and links without requiring
 sign-in. The browser reuses a successful directory request until the page is

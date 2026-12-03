@@ -9,7 +9,7 @@ import EventTile from './EventTile'
 import { safeHttpUrl } from '../links.js'
 
 // bottom sheet on phones, centered card on desktop. Escape or tapping outside closes it
-export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onOpen }) {
+export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onCalendarAction, onOpen }) {
   const dialogRef = useDialogFocus()
 
   useEffect(() => {
@@ -82,8 +82,8 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
         )}
 
         <div className="sheet-actions">
-          <a className="btn btn-primary" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer">Add to Google Calendar</a>
-          <button type="button" className="btn" onClick={() => downloadIcs(event)}>Download .ics</button>
+          <a className="btn btn-primary" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer" onClick={onCalendarAction}>Add to Google Calendar</a>
+          <button type="button" className="btn" onClick={(click) => onCalendarAction(click) && downloadIcs(event)}>Download .ics</button>
           {event.id != null && (
             <button type="button" className={saved ? 'btn is-saved' : 'btn'} aria-pressed={saved} onClick={() => onToggleSave(event)}>
               {saved ? 'Saved' : 'Save'}
