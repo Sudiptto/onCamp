@@ -14,6 +14,7 @@ import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcsEvents } from './calendar'
 import { allowCalendarAction } from './calendarAccess'
+import { lockedForDate, neighborDates, pillText } from './dateJump'
 import { useAuth } from './context/AuthContext'
 import {
   countFoodThisWeek,
@@ -28,6 +29,7 @@ import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
   formatLongDate,
+  formatShortDate,
   monthLabel,
   monthMatrix,
   toISODate,
@@ -214,6 +216,56 @@ export default function App() {
     setCursor({ year, month: month - 1 })
   }
 
+  // On phones the sidebar sits below the calendar, so a day tap changes content that is offscreen. Instead of
+  // moving the page for the user, a small pill appears above the tab bar and scrolls down only when tapped.
+  const sidebarRef = useRef(null)
+  const calendarRef = useRef(null)
+  const [pillArmed, setPillArmed] = useState(false)
+  const [sidebarInView, setSidebarInView] = useState(true)
+  const [tabBarHeight, setTabBarHeight] = useState(76)
+
+  const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  function pickDate(iso) {
+    focusDate(iso)
+    setPillArmed(true)
+  }
+
+  // The pill sits right above the tab bar, whose height changes with font scale and the home-indicator inset.
+  useEffect(() => {
+    const tabBar = document.querySelector('.tab-bar')
+    if (!tabBar || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(() => setTabBarHeight(Math.round(tabBar.getBoundingClientRect().height)))
+    observer.observe(tabBar)
+    return () => observer.disconnect()
+  }, [])
+
+  // The sidebar counts as seen once 120px of it clears the tab bar, so a sliver at the edge gets a pill.
+  useEffect(() => {
+    const sidebar = sidebarRef.current
+    if (tab !== 'calendar' || !sidebar || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(
+      ([entry]) => setSidebarInView(entry.isIntersecting),
+      { rootMargin: `0px 0px -${tabBarHeight + 120}px 0px` },
+    )
+    observer.observe(sidebar)
+    return () => observer.disconnect()
+  }, [tab, tabBarHeight])
+
+  function showSidebar() {
+    const sidebar = sidebarRef.current
+    if (!sidebar) return
+    sidebar.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    sidebar.focus({ preventScroll: true })
+  }
+
+  function backToCalendar() {
+    const calendar = calendarRef.current
+    if (!calendar) return
+    calendar.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    calendar.querySelector('.day.is-selected')?.focus({ preventScroll: true })
+  }
+
   function toggleSavedView() {
     if (!user) {
       openSignIn('Sign in with Google to save events and see them here.')
@@ -303,6 +355,15 @@ export default function App() {
       </button>
     </div>
   )
+
+  const selectedEvents = byDate.get(selected) ?? []
+  const neighbors = neighborDates(byDate.keys(), selected)
+  const lockedCount = savedOnly ? 0 : lockedForDate(payload, allEvents, selected)
+  const dayEmptyLabel = savedOnly
+    ? 'No saved events on this date.'
+    : quick !== 'all' || clubId
+      ? 'No events on this date match your filters.'
+      : 'No events on this date.'
 
   const emptyText = savedOnly
     ? 'No saved events yet.'
@@ -484,7 +545,7 @@ export default function App() {
           {unlockBanner}
           {saveError && <p className="empty" role="alert">{saveError}</p>}
           <div className="layout">
-            <section className="calendar" aria-label="Month calendar">
+            <section className="calendar" aria-label="Month calendar" ref={calendarRef}>
               <div className="calendar-nav">
                 <button type="button" onClick={() => shiftMonth(-1)} aria-label="Previous month">
                   ‹
@@ -493,7 +554,7 @@ export default function App() {
                 <button type="button" onClick={() => shiftMonth(1)} aria-label="Next month">
                   ›
                 </button>
-                <button type="button" className="today-button" onClick={() => focusDate(today)}>
+                <button type="button" className="today-button" onClick={() => pickDate(today)}>
                   Today
                 </button>
               </div>
@@ -527,7 +588,7 @@ export default function App() {
                               hasSaved ? 'has-saved' : '',
                             ].filter(Boolean).join(' ')}
                             aria-pressed={iso === selected}
-                            onClick={() => focusDate(iso)}
+                            onClick={() => pickDate(iso)}
                           >
                             {/* Visible event names stay in the button's name so voice control can use them. */}
                             <span className="sr-only">{formatLongDate(iso)}</span>
@@ -565,14 +626,33 @@ export default function App() {
             </section>
 
             <DateEventsSidebar
+              ref={sidebarRef}
               date={selected}
-              events={byDate.get(selected) ?? []}
+              events={selectedEvents}
               now={now}
               loading={viewLoading}
               error={viewError}
+              emptyLabel={dayEmptyLabel}
+              neighbors={neighbors}
+              lockedCount={lockedCount}
               onOpen={setDetail}
+              onJump={focusDate}
+              onSignIn={() => openSignIn('Sign in with Google to see every upcoming event.')}
+              onBackToCalendar={backToCalendar}
             />
           </div>
+
+          {pillArmed && !sidebarInView && !detail && (
+            <button
+              type="button"
+              className="date-pill"
+              style={{ bottom: `calc(${tabBarHeight}px + 12px)` }}
+              aria-label={`Show ${pillText(selectedEvents.length, formatShortDate(selected))}`}
+              onClick={showSidebar}
+            >
+              {pillText(selectedEvents.length, formatShortDate(selected))} <span aria-hidden="true">↓</span>
+            </button>
+          )}
           </>
         )}
       </main>
