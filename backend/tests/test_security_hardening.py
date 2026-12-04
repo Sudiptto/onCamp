@@ -80,7 +80,9 @@ def test_security_headers_on_api_and_pages(client):
         assert "default-src 'self'" in csp
         assert "frame-ancestors 'none'" in csp
         assert "https://accounts.google.com/gsi/client" in csp
-        assert "https://static.cloudflareinsights.com/beacon.min.js" in csp
+        script_src = csp.split("script-src")[1].split(";")[0].split()
+        # Host, not one file: the beacon loads from a versioned path under it.
+        assert "https://static.cloudflareinsights.com" in script_src
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert headers["X-Frame-Options"] == "DENY"
         assert headers["Referrer-Policy"] == "strict-origin-when-cross-origin"

@@ -14,10 +14,11 @@ security_log = logging.getLogger("oncamp.security")
 # images allow any https source. Nothing can frame us, and no plugins or <base> tricks.
 CONTENT_SECURITY_POLICY = "; ".join([
     "default-src 'self'",
-    # Cloudflare Web Analytics injects this beacon into our HTML. It reports back to our own
-    # origin (/cdn-cgi/rum), which connect-src 'self' already allows.
+    # Cloudflare Web Analytics injects its beacon into our HTML from a versioned path
+    # (/beacon.min.js/v...), so allow the host rather than one exact file. It reports back to
+    # our own origin (/cdn-cgi/rum), which connect-src 'self' already allows.
     "script-src 'self' https://accounts.google.com/gsi/client"
-    " https://static.cloudflareinsights.com/beacon.min.js",
+    " https://static.cloudflareinsights.com",
     "style-src 'self' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: https:",
