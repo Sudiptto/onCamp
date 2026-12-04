@@ -99,17 +99,15 @@ def test_public_calendar_includes_recent_live_and_archived_events(client, events
     ids = {event["event_id"] for event in body["events"]}
     assert {"post:boundary", "post:old-live", "post:finished", "post:ongoing", "post:one"} <= ids
     assert {"post:outside", "post:old-archived", "post:three"}.isdisjoint(ids)
-    # Past events stay visible; the teaser shows the 3 soonest upcoming ones and locks "two".
-    assert "post:two" not in ids
-    assert body["locked_count"] == 1
-    assert body["locked_dates"] == {"2026-11-02": 1}
+    # Past events stay visible. Only 3 regular events this week, which is the minimum shown.
+    assert body["locked_count"] == 0
 
     body = client.get(
         f"/api/events/filter?range=1w&include_recent=1&club_id={events['dance']}"
     ).get_json()
     assert {event["event_id"] for event in body["events"]} == {"post:two"}
     body = client.get("/api/events/filter?range=all&include_recent=1").get_json()
-    assert body["locked_count"] == 3
+    assert body["locked_count"] == 2
     assert "post:three" not in {event["event_id"] for event in body["events"]}
     assert client.get("/api/events/filter?include_recent=bad").status_code == 400
 

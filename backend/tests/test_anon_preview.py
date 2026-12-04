@@ -16,6 +16,16 @@ def _preview(app, monkeypatch, events):
     return [e["event_id"] for e in visible], locked
 
 
+def test_regular_events_get_their_own_quarter(app, monkeypatch):
+    # 20 regular + 10 free food: 5 regular (25%) and 2 food show, 23 of 30 locked.
+    events = [_event(i, f"2026-12-{4 + i % 4:02d}", food=i % 3 == 2, time=f"{10 + i // 4}:00") for i in range(30)]
+    shown, locked = _preview(app, monkeypatch, events)
+    regular_shown = [e for e in events if e["event_id"] in shown and not e["free_food"]]
+    assert len(regular_shown) == 5
+    assert len(shown) - len(regular_shown) == 2
+    assert locked["locked_count"] == 23
+
+
 def test_teaser_shows_about_a_quarter_and_counts_the_rest(app, monkeypatch):
     events = [_event(i, f"2026-12-{4 + i // 2:02d}") for i in range(12)]
     shown, locked = _preview(app, monkeypatch, events)

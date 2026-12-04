@@ -38,19 +38,23 @@ def _anon_preview(events):
 
     # Past events stay visible: they show the app is active and give nothing away.
     upcoming = sorted((e for e in events if e["date"] >= today), key=lambda e: (e["date"], e["start_time"]))
-    budget = max(config.get("ANON_MIN_VISIBLE", 3), math.ceil(len(upcoming) * config.get("ANON_VISIBLE_SHARE", 0.25)))
+    # Regular events and free food each have their own limit, so the food cap can't hand its
+    # unused slots to regular events: about a quarter of regular events show, at most 2 with food.
+    regular_total = sum(not e["free_food"] for e in upcoming)
+    limits = {
+        False: max(config.get("ANON_MIN_VISIBLE", 3), math.ceil(regular_total * config.get("ANON_VISIBLE_SHARE", 0.25))),
+        True: config.get("ANON_FREE_FOOD_LIMIT", 2),
+    }
     busy_today = sum(e["date"] == today for e in upcoming) >= config.get("ANON_BUSY_DAY", 3)
-    food_limit = config.get("ANON_FREE_FOOD_LIMIT", 2)
 
-    shown, food_shown = set(), 0
+    shown, used = set(), {False: 0, True: 0}
     for event in upcoming:
-        if len(shown) >= budget or event["date"] > cutoff or (busy_today and event["date"] > today):
+        if event["date"] > cutoff or (busy_today and event["date"] > today):
             break
-        if event["free_food"]:
-            if food_shown >= food_limit:
-                continue
-            food_shown += 1
-        shown.add(event["event_id"])
+        kind = bool(event["free_food"])
+        if used[kind] < limits[kind]:
+            used[kind] += 1
+            shown.add(event["event_id"])
 
     visible = [e for e in events if e["date"] < today or e["event_id"] in shown]
     locked = [e for e in upcoming if e["event_id"] not in shown]
