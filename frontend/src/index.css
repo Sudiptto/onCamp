@@ -1330,3 +1330,36 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .date-pill { animation: none; }
 }
+
+/* Sign-up prompts for logged out visitors (see signupNudges.js). */
+.day-more.is-locked { color: var(--purple); font-weight: 800; }
+
+.auth-perks { margin: 0 0 1.2rem; padding: 0; list-style: none; text-align: left; display: grid; gap: .4rem; color: var(--ink); }
+.auth-perks li::before { content: "✓"; display: inline-block; width: 1.3rem; color: var(--purple); font-weight: 800; }
+
+.locked-teaser { margin: 1rem 0; padding: 1rem; border: 1px dashed var(--gold-deep); border-radius: .75rem; background: var(--paper); color: var(--ink); }
+.locked-teaser p { margin: 0 0 .75rem; }
+.locked-teaser button,
+.signup-nudge-cta { border: 0; border-radius: 999px; padding: .6rem 1.1rem; min-height: 44px; background: var(--purple); color: #fff; cursor: pointer; font: inherit; font-weight: 700; }
+
+.signup-nudge { position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 60; width: min(calc(100% - 2rem), 22rem); padding: 1.1rem 1.2rem; border-radius: 1rem; border-top: 4px solid var(--gold); background: #fff; color: var(--ink); box-shadow: 0 .75rem 2.5rem rgba(36, 20, 39, .28); animation: nudge-in .25s ease-out; }
+.signup-nudge h2 { margin: .2rem 0 .4rem; font-size: 1.1rem; }
+.signup-nudge p { margin: 0 0 .9rem; }
+.signup-nudge .eyebrow { margin: 0; color: var(--purple); }
+.signup-nudge-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.signup-nudge-later { min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; padding: 0 .5rem; }
+@keyframes nudge-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .signup-nudge { animation: none; } }
+@media (max-width: 720px) { .signup-nudge { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
+
+/* Locked teaser cards: placeholder text under a strong blur, with a lock and the sign-up line on top. */
+.tile-locked { position: relative; overflow: hidden; border-left-color: var(--gold-deep); }
+.tile-blur { display: grid; gap: 6px; filter: blur(7px); user-select: none; pointer-events: none; }
+.tile-lock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 0 1rem; background: rgba(255, 253, 248, .55); text-align: left; }
+.tile-lock-icon { display: grid; place-items: center; flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--purple); }
+.tile-lock-icon svg { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.tile-lock-text { display: grid; gap: 2px; color: var(--ink); }
+.tile-lock-text span { color: var(--purple); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.tile-locked:hover .tile-lock,
+.tile-locked:focus-visible .tile-lock { background: rgba(255, 253, 248, .75); }
+.locked-more { display: block; width: 100%; min-height: 44px; margin: -2px 0 12px; border: 1px dashed var(--gold-deep); border-radius: 12px; background: transparent; color: var(--purple); font: inherit; font-weight: 700; cursor: pointer; }

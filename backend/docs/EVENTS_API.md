@@ -2,7 +2,8 @@
 
 Base URL: `http://localhost:5000/api`. The React calendar requests these routes
 through Vite's `/api` proxy. They read the configured database, not mock data.
-Signed-out visitors receive events up to `ANON_EVENT_DAYS` days ahead (default 7);
+Signed-out visitors receive a teaser (see `_anon_preview` in `app/api/routes.py`) plus
+`locked_count`, `locked_free_food`, `locked_dates` and `locked_events` placeholders;
 `/events/archive` requires sign-in (see [AUTH.md](AUTH.md)).
 
 | Route | Purpose |

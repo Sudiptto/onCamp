@@ -1,7 +1,7 @@
 # Accounts: Google sign-in
 
 There are no passwords. Students sign in with Google, the backend checks the token Google gives back,
-and then sets its own session cookie. Logged out visitors can see the next `ANON_EVENT_DAYS` days (default 7).
+and then sets its own session cookie. Logged out visitors see a teaser: about a quarter of upcoming events (`ANON_VISIBLE_SHARE`), at most 2 with free food, nothing past `ANON_EVENT_DAYS`, and nothing after today when today is busy.
 
 ## Google Cloud setup (one time)
 
@@ -39,7 +39,7 @@ then create or select the project that will own onCamp's OAuth client.
 
 ## Access rules (enforced on the server)
 
-- `/api/events` and `/api/events/filter`: signed-out visitors only receive events up to `ANON_EVENT_DAYS` ahead.
+- `/api/events` and `/api/events/filter`: signed-out visitors receive the teaser only. Hidden events come back as `locked_events` placeholders (date, start time, free food) with no names, clubs or places.
   Responses include `limited` and `locked_count`.
 - `/api/events/archive`: requires sign-in (401 with `"code": "login_required"`).
 - Protect any new user-only route with `@login_required` from `app/api/auth_helpers.py`.

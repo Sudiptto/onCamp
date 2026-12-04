@@ -33,6 +33,12 @@ test('lockedForDate only reports hidden events after the last visible one', () =
   assert.equal(lockedForDate(payload, [], '2026-12-05'), 2)
 })
 
+test('lockedForDate uses the per-day counts when the server sends them', () => {
+  const payload = { limited: true, locked_count: 5, locked_dates: { '2026-12-04': 3, '2026-12-05': 2 } }
+  assert.equal(lockedForDate(payload, [], '2026-12-04'), 3)
+  assert.equal(lockedForDate(payload, [], '2026-12-06'), 0)
+})
+
 test('lockedForDate is zero for signed-in or unlimited payloads', () => {
   assert.equal(lockedForDate({ limited: false, locked_count: 0 }, [], '2026-12-15'), 0)
   assert.equal(lockedForDate(null, [], '2026-12-15'), 0)
