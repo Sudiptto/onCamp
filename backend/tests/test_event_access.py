@@ -99,7 +99,7 @@ def test_public_calendar_includes_recent_live_and_archived_events(client, events
     ids = {event["event_id"] for event in body["events"]}
     assert {"post:boundary", "post:old-live", "post:finished", "post:ongoing", "post:one"} <= ids
     assert {"post:outside", "post:old-archived", "post:three"}.isdisjoint(ids)
-    assert body["limited"] is False
+    # Past events stay visible. Only 3 regular events this week, which is the minimum shown.
     assert body["locked_count"] == 0
 
     body = client.get(

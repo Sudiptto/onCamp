@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef } from 'react'
 
 import { formatLongDate, formatShortDate } from '../dates'
 import EventTile from './EventTile'
+import LockedEventTile from './LockedEventTile'
 
 const DateEventsSidebar = forwardRef(function DateEventsSidebar({
   date,
@@ -12,6 +13,7 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
   emptyLabel = 'No events on this date.',
   neighbors,
   lockedCount = 0,
+  lockedEvents = [],
   onOpen,
   onJump,
   onSignIn,
@@ -25,6 +27,24 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
   }, [date])
 
   const hasJumps = Boolean(neighbors?.prev || neighbors?.next)
+  const lockedNote = lockedEvents.length > 0 && onSignIn ? (
+    <div className="sidebar-locked-list">
+      {lockedEvents.slice(0, 3).map((event, index) => (
+        <LockedEventTile key={`${event.date}-${index}`} event={event} index={index} onSignIn={onSignIn} />
+      ))}
+      {lockedEvents.length > 3 && (
+        <button type="button" className="locked-more" onClick={onSignIn}>
+          <span aria-hidden="true">🔒 </span>{lockedEvents.length - 3} more locked on this day · Sign up free
+        </button>
+      )}
+    </div>
+  ) : lockedCount > 0 && onSignIn && (
+    <p className="sidebar-locked">
+      <span aria-hidden="true">🔒 </span>
+      {events.length > 0 ? `${lockedCount} more` : lockedCount} event{lockedCount === 1 ? ' is' : 's are'} locked on this day.{' '}
+      <button type="button" className="sidebar-link" onClick={onSignIn}>Sign up free to see {lockedCount === 1 ? 'it' : 'them'}</button>
+    </p>
+  )
 
   return (
     <aside ref={ref} tabIndex={-1} className="date-events-sidebar" aria-label={`Events for ${formatLongDate(date)}`}>
@@ -47,13 +67,7 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
         <p className="sidebar-empty" role="alert">{error}</p>
       ) : events.length === 0 ? (
         <div className="sidebar-empty">
-          <p>{emptyLabel}</p>
-          {lockedCount > 0 && onSignIn && (
-            <p className="sidebar-locked">
-              {lockedCount} later event{lockedCount === 1 ? ' is' : 's are'} hidden.{' '}
-              <button type="button" className="sidebar-link" onClick={onSignIn}>Sign in to see them</button>
-            </p>
-          )}
+          {lockedNote || <p>{emptyLabel}</p>}
           {hasJumps && onJump && (
             <div className="sidebar-jumps">
               {neighbors.prev && (
@@ -74,6 +88,7 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
           {events.map((event) => (
             <EventTile key={event.event_id} event={event} now={now} onOpen={onOpen} />
           ))}
+          {lockedNote}
         </div>
       )}
     </aside>

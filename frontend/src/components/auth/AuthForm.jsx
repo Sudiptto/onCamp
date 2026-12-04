@@ -82,9 +82,14 @@ export default function AuthForm({ onClose, message = '' }) {
     }}>
       <section ref={dialogRef} tabIndex={-1} className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="auth-close" aria-label="Close sign-in" onClick={onClose}>×</button>
-        <p className="eyebrow">You&apos;re one tap away</p>
-        <h2 id="auth-title">Sign in</h2>
+        <p className="eyebrow">Free · one tap with Google</p>
+        <h2 id="auth-title">Sign up or sign in</h2>
         <p className="auth-intro">{message || 'See every upcoming event, save your favorites, and add them to your calendar.'}</p>
+        <ul className="auth-perks">
+          <li>Every club event, not just a preview</li>
+          <li>All the free food on campus</li>
+          <li>Save events and add them to your calendar</li>
+        </ul>
         <div className="auth-google" ref={buttonRef} aria-busy={busy} />
         {busy && <p className="auth-status">Signing you in...</p>}
         {error && <p className="form-error" role="alert">{error}</p>}

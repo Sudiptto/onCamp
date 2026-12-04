@@ -62,9 +62,10 @@ test('empty day with no other event days shows no jump buttons', () => {
 
 test('empty day explains hidden events to logged-out visitors', () => {
   const html = render({ lockedCount: 2, onSignIn() {} })
-  assert.match(html, /2 later events are hidden/)
-  assert.match(html, /Sign in to see them/)
-  assert.match(render({ lockedCount: 1, onSignIn() {} }), /1 later event is hidden/)
+  assert.match(html, /2 events are locked on this day/)
+  assert.match(html, /Sign up free to see them/)
+  assert.doesNotMatch(html, /No events on this date/)
+  assert.match(render({ lockedCount: 1, onSignIn() {} }), /1 event is locked on this day/)
 })
 
 test('empty label can explain that filters hid the events', () => {

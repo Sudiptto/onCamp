@@ -37,8 +37,13 @@ class BaseConfig:
     # Client ID from the Google Cloud Console. Tokens made for any other app get rejected.
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
-    # How many days ahead logged out people can see. Signing in shows the rest.
+    # What logged out people see: a teaser of the soonest events, never more than
+    # ANON_EVENT_DAYS ahead. Signing in shows the rest.
     ANON_EVENT_DAYS = int(os.getenv("ANON_EVENT_DAYS", "7"))
+    ANON_VISIBLE_SHARE = float(os.getenv("ANON_VISIBLE_SHARE", "0.25"))  # share of upcoming events shown
+    ANON_MIN_VISIBLE = int(os.getenv("ANON_MIN_VISIBLE", "3"))  # always show at least this many
+    ANON_FREE_FOOD_LIMIT = int(os.getenv("ANON_FREE_FOOD_LIMIT", "2"))  # free food is the best hook
+    ANON_BUSY_DAY = int(os.getenv("ANON_BUSY_DAY", "3"))  # this many today locks tomorrow onward
 
     # In-memory limits are per worker and reset on restart. This is a backstop, not the
     # DDoS defense (Cloudflare's edge rate limit is). Keep it generous: students on campus

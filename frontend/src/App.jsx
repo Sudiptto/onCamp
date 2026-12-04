@@ -8,6 +8,7 @@ import ClubsView from './components/ClubsView'
 import DateEventsSidebar from './components/DateEventsSidebar'
 import EventDetail from './components/EventDetail'
 import FoodView from './components/FoodView'
+import SignupNudge, { useSignupNudge } from './components/SignupNudge'
 import HomeView from './components/HomeView'
 import QuickFilters from './components/QuickFilters'
 import SavedEventsPanel from './components/SavedEventsPanel'
@@ -45,6 +46,8 @@ const RANGES = [
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
+const LOCKED_EVENT_PROMPT = "To view this event, sign up free. It takes one tap with Google, and you'll see every event on campus."
+const UNLOCK_PROMPT = "It's free. Sign up with Google to see every event, including all the free food."
 const formatCount = (n) => (n >= 1000 ? `${n / 1000}K+` : `${n}+`)
 
 export default function App() {
@@ -84,6 +87,7 @@ export default function App() {
   const foodOnly = quick === 'food'
   const includeRecent = tab === 'calendar' && mode === 'upcoming'
   const { user, authLoading } = useAuth()
+  const nudge = useSignupNudge(user, authLoading)
   const [stats, setStats] = useState(null)
   useEffect(() => {
     fetchStats().then(setStats).catch(() => {})  // the counter is optional, so ignore errors
@@ -226,6 +230,11 @@ export default function App() {
 
   const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+  // Opening the Food tab while free food is locked is the best moment to ask.
+  useEffect(() => {
+    if (tab === 'food' && payload?.locked_free_food) nudge.trigger('food')
+  }, [tab, payload, nudge.trigger])
+
   function pickDate(iso) {
     focusDate(iso)
     setPillArmed(true)
@@ -345,13 +354,17 @@ export default function App() {
   const viewLoading = savedOnly ? savedLoading : loading
   const viewError = savedOnly ? (savedLoadError ? 'Saved events unavailable.' : '') : error
 
+  const lockedFood = payload?.locked_free_food ?? 0
   const unlockBanner = payload?.limited && !savedOnly && (
     <div className="unlock-banner" role="note">
       <span>
-        {payload.locked_count} more event{payload.locked_count === 1 ? '' : 's'} later on.
+        <span aria-hidden="true">🔒 </span>
+        <strong>{payload.locked_count} more event{payload.locked_count === 1 ? '' : 's'}</strong>
+        {lockedFood > 0 ? <>, including <strong>{lockedFood} with free food</strong>,</> : ''} are waiting.
+        {' '}Sign up free to see everything.
       </span>
-      <button type="button" onClick={() => openSignIn('Sign in with Google to see every upcoming event.')}>
-        Sign in to see them
+      <button type="button" onClick={() => openSignIn(UNLOCK_PROMPT)}>
+        Sign up free
       </button>
     </div>
   )
@@ -518,6 +531,8 @@ export default function App() {
               live={live}
               title={live ? 'Upcoming' : viewLabel}
               onOpen={setDetail}
+              lockedEvents={user || savedOnly || quick !== 'all' ? [] : (payload?.locked_events ?? [])}
+              onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
             />
           </>
         )}
@@ -533,6 +548,8 @@ export default function App() {
               live={live}
               now={now}
               onOpen={setDetail}
+              lockedFood={user ? [] : (payload?.locked_events ?? []).filter((event) => event.free_food)}
+              onSignIn={() => openSignIn(UNLOCK_PROMPT)}
             />
           </>
         )}
@@ -574,6 +591,7 @@ export default function App() {
                         const dayEvents = byDate.get(iso) ?? []
                         const hasFood = dayEvents.some((event) => event.free_food)
                         const hasSaved = dayEvents.some((event) => savedIds.has(event.event_id))
+                        const dayLocked = savedOnly ? 0 : (payload?.locked_dates?.[iso] ?? 0)
                         const outside = date.getMonth() !== cursor.month
                         return (
                           <button
@@ -612,9 +630,12 @@ export default function App() {
                               {dayEvents.length > 2 && (
                                 <span className="day-more" aria-hidden="true">+{dayEvents.length - 2}</span>
                               )}
+                              {dayLocked > 0 && (
+                                <span className="day-more is-locked" aria-hidden="true">🔒 {dayLocked}</span>
+                              )}
                             </span>
                             <span className="sr-only">
-                              {`, ${dayEvents.length} ${dayEvents.length === 1 ? 'event' : 'events'}${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}`}
+                              {`, ${dayEvents.length} ${dayEvents.length === 1 ? 'event' : 'events'}${hasFood ? ', free food' : ''}${hasSaved ? ', saved' : ''}${dayLocked ? `, ${dayLocked} more after you sign up` : ''}`}
                             </span>
                           </button>
                         )
@@ -635,9 +656,10 @@ export default function App() {
               emptyLabel={dayEmptyLabel}
               neighbors={neighbors}
               lockedCount={lockedCount}
+              lockedEvents={savedOnly || user ? [] : (payload?.locked_events ?? []).filter((event) => event.date === selected)}
               onOpen={setDetail}
               onJump={focusDate}
-              onSignIn={() => openSignIn('Sign in with Google to see every upcoming event.')}
+              onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
               onBackToCalendar={backToCalendar}
             />
           </div>
@@ -671,6 +693,9 @@ export default function App() {
         />
       )}
       {authFormOpen && <AuthForm message={authPrompt} onClose={() => setAuthFormOpen(false)} />}
+      {nudge.active && !authFormOpen && !detail && (
+        <SignupNudge id={nudge.active} onSignIn={() => openSignIn(UNLOCK_PROMPT)} onDismiss={nudge.dismiss} />
+      )}
     </div>
   )
 }

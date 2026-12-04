@@ -22,6 +22,8 @@ export function neighborDates(dates, selected) {
 // so a date after the last event they can see may still hold events that they cannot see until they sign in.
 export function lockedForDate(payload, visibleEvents, selected) {
   if (!payload?.limited || !payload.locked_count) return 0
+  // The server says how many are hidden on each day; fall back for older responses.
+  if (payload.locked_dates) return payload.locked_dates[selected] ?? 0
   const last = visibleEvents.reduce((max, event) => (event.date > max ? event.date : max), '')
   return selected > last ? payload.locked_count : 0
 }
