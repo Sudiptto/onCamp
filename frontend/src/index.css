@@ -1002,7 +1002,8 @@ h1 {
 /* Phones: tabs move to the bottom, like an app. */
 @media (max-width: 860px) {
   .page {
-    padding-bottom: 76px;
+    /* room for the fixed tab bar, including the home-indicator inset and the larger Android font scales */
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   }
 
   .tab-bar {
@@ -1134,10 +1135,6 @@ h1 {
   .date-events-sidebar {
     min-height: 250px;
   }
-
-  .sidebar-events {
-    max-height: 400px;
-  }
 }
 
 @media (max-width: 1024px) {
@@ -1147,10 +1144,6 @@ h1 {
 
   .date-events-sidebar {
     min-height: 220px;
-  }
-
-  .sidebar-events {
-    max-height: 350px;
   }
 
   .sidebar-header h2 {
@@ -1189,7 +1182,7 @@ h1 {
   .date-events-sidebar {
     display: flex;
     min-height: auto;
-    max-height: 50vh;
+    max-height: none;
     order: 2;
     animation: none;
   }
@@ -1215,4 +1208,125 @@ h1 {
   .shell {
     padding: 14px 16px 32px;
   }
+}
+
+
+/* ===== Date jump: how the day sidebar and the floating pill behave on phone, tablet and desktop ===== */
+
+.date-events-sidebar { min-width: 0; scroll-margin-top: 12px; }
+.date-events-sidebar:focus { outline: none; } /* focused by script after the pill is tapped, not by tabbing */
+.sidebar-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.sidebar-events { min-height: 0; }
+.sidebar-events .tile { overflow-wrap: anywhere; }
+
+.day { touch-action: manipulation; } /* rapid taps on neighbouring days should not trigger double-tap zoom */
+
+.sidebar-back { display: none; }
+
+.sidebar-empty { flex-direction: column; gap: 10px; }
+.sidebar-locked { color: var(--ink); }
+.sidebar-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--purple);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sidebar-jumps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sidebar-jumps button {
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--purple);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--purple);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sidebar-back:focus-visible,
+.sidebar-link:focus-visible,
+.sidebar-jumps button:focus-visible,
+.day:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Desktop: keep the chosen day in view while the calendar scrolls past, so no pill is needed on desktop. */
+@media (min-width: 861px) {
+  .date-events-sidebar {
+    position: sticky;
+    top: 76px; /* sits just below the sticky tab bar, which is about 60px tall, with some breathing room */
+    max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
+  }
+}
+
+@media (max-width: 860px) {
+  .sidebar-back {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--purple);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .calendar { scroll-margin-top: 12px; }
+  .sidebar-events { overflow: visible; padding-right: 0; }
+
+  /* The hidden text inside a day cell is absolutely positioned. Without a positioned scroll box around it */
+  /* it escapes the clipping and stretches the whole page sideways on screens narrower than about 300px. */
+  .calendar-grid-scroll { position: relative; }
+}
+
+/* iOS and Android toolbars make 100vh taller than the visible area, so dvh is used where it is supported. */
+.sheet { max-height: 92vh; max-height: 92dvh; }
+
+@media (prefers-reduced-motion: reduce) {
+  .date-events-sidebar { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+/* Floating pill shown on phones after a day tap while the sidebar is still below the fold of the screen. */
+.date-pill { display: none; }
+
+@media (max-width: 860px) {
+  .date-pill {
+    position: fixed;
+    left: 50%;
+    z-index: 9;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 32px);
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--purple-deep);
+    color: #fffaf2;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(49, 21, 70, 0.35);
+    transform: translateX(-50%);
+    animation: pillIn 0.2s ease-out;
+    cursor: pointer;
+  }
+
+  .date-pill:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+}
+
+@keyframes pillIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .date-pill { animation: none; }
 }
