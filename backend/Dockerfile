@@ -9,7 +9,7 @@ ENV VITE_API_ORIGIN=""
 RUN if [ -z "$VITE_GOOGLE_CLIENT_ID" ]; then echo "VITE_GOOGLE_CLIENT_ID build argument is required" >&2; exit 1; fi \
     && npm run build
 
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 
