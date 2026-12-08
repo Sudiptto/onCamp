@@ -1,4 +1,5 @@
 import { hostsOf } from './filters.js'
+import { getSource } from './source.js'
 
 export class ApiError extends Error {
   constructor(message, status, code) {
@@ -144,8 +145,10 @@ export async function getCurrentUser() {
 }
 
 // credential is the token the Google button gives us. The server checks it.
+// source is the ?src= label the visitor first arrived with, if any (poster, board...).
 export function loginWithGoogle(credential) {
-  return postAuth('/api/auth/google', { credential })
+  const source = getSource()
+  return postAuth('/api/auth/google', source ? { credential, source } : { credential })
 }
 
 export function logoutAccount() {
