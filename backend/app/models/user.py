@@ -13,6 +13,7 @@ class User(db.Model):
     # has a different google_sub and should get their own account, not the old one.
     email = db.Column(db.String(254), nullable=False, index=True)
     name = db.Column(db.String(255), nullable=True)
+    signup_source = db.Column(db.String(32), nullable=True)
     created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
     last_login_at = db.Column(db.DateTime(timezone=True), nullable=True)
 

@@ -33,7 +33,7 @@ then create or select the project that will own onCamp's OAuth client.
 | Route | Purpose |
 |---|---|
 | `GET /api/auth/csrf` | Returns the CSRF token for this session. |
-| `POST /api/auth/google` | Body `{"credential": "<Google ID token>"}`. Needs `X-CSRF-Token`. Verifies the token, creates or updates the user, starts a session. |
+| `POST /api/auth/google` | Body `{"credential": "<Google ID token>", "source": "poster"}`; `source` is optional. Needs `X-CSRF-Token`. Verifies the token, creates or updates the user, starts a session. |
 | `GET /api/auth/me` | Current user or `null`. |
 | `POST /api/auth/logout` | Needs `X-CSRF-Token`. Clears the session. |
 
@@ -47,6 +47,22 @@ then create or select the project that will own onCamp's OAuth client.
 ## Notes
 
 - Users are matched on Google's `sub`, not email. The email is refreshed on each login.
+- For a new account, the optional source is normalized to lowercase and stored only if it
+  contains 1–32 ASCII letters, numbers, underscores or hyphens. Invalid sources are ignored
+  and logged without their value; later sign-ins never change the original source.
+- Before deploying this backend to an existing database, run `python add_signup_source.py`
+  from `backend` with `DATABASE_URL` pointing to that database. The upgrade is idempotent
+  and leaves existing users' sources null. New signups without a usable label are also null.
+  Sources sent before this backend is deployed cannot be recovered from the database.
+  To see aggregate signup counts, run:
+
+  ```sql
+  SELECT signup_source, COUNT(*) AS signups
+  FROM users
+  GROUP BY signup_source
+  ORDER BY signups DESC;
+  ```
+
 - Reminders must only be sent to the signed-in user's own Google email (already verified by Google).
 - The `users` table changed shape (no `password_hash`). In dev, delete `oncamp_dev.db` or run `DROP TABLE users;`
   before starting, because `create_all()` does not alter existing tables.

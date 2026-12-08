@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 
 from flask import current_app, jsonify, request, session
 from flask_limiter.util import get_remote_address
@@ -19,6 +20,7 @@ from app.models import User
 from app.security import log_security_event
 
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+SOURCE_PATTERN = re.compile(r"[a-z0-9_-]{1,32}")
 
 
 @api_bp.get("/auth/csrf")
@@ -85,7 +87,15 @@ def google_login():
     created = False
     user = User.query.filter_by(google_sub=sub).first()
     if user is None:
-        user = User(google_sub=sub, email=email, name=name)
+        source = body.get("source")
+        if isinstance(source, str):
+            source = source.strip().lower()
+        if source is not None and (
+            not isinstance(source, str) or not SOURCE_PATTERN.fullmatch(source)
+        ):
+            log_security_event("invalid_signup_source")
+            source = None
+        user = User(google_sub=sub, email=email, name=name, signup_source=source)
         db.session.add(user)
         created = True
     else:
