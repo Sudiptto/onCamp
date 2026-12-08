@@ -36,3 +36,18 @@ test('blocked storage does not throw', () => {
   captureSource('?src=poster', broken)
   assert.equal(getSource(broken), null)
 })
+
+test('blocked localStorage access does not throw', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new Error('blocked') },
+  })
+  try {
+    assert.doesNotThrow(() => captureSource('?src=poster'))
+    assert.equal(getSource(), null)
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  }
+})

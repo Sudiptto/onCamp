@@ -8,8 +8,9 @@ export function cleanSource(value) {
 
 // Remember the first ?src= label a visitor arrives with (poster, board, a name...).
 // First one wins, so a later visit from another link doesn't overwrite it.
-export function captureSource(search, storage = globalThis.localStorage) {
+export function captureSource(search, storage) {
   try {
+    storage = storage ?? globalThis.localStorage
     const label = cleanSource(new URLSearchParams(search).get('src'))
     if (label && !storage.getItem(KEY)) storage.setItem(KEY, label)
   } catch {
@@ -17,8 +18,9 @@ export function captureSource(search, storage = globalThis.localStorage) {
   }
 }
 
-export function getSource(storage = globalThis.localStorage) {
+export function getSource(storage) {
   try {
+    storage = storage ?? globalThis.localStorage
     return cleanSource(storage.getItem(KEY))
   } catch {
     return null
