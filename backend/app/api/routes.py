@@ -37,11 +37,7 @@ def _anon_preview(events):
     today = today.isoformat()
 
     # Past events stay visible: they show the app is active and give nothing away.
-    # A cancelled event is no teaser, so it's neither shown nor counted as locked.
-    upcoming = sorted(
-        (e for e in events if e["date"] >= today and e.get("status") != "cancelled"),
-        key=lambda e: (e["date"], e["start_time"]),
-    )
+    upcoming = sorted((e for e in events if e["date"] >= today), key=lambda e: (e["date"], e["start_time"]))
     # Regular events and free food each have their own limit, so the food cap can't hand its
     # unused slots to regular events: about a quarter of regular events show, at most 2 with food.
     regular_total = sum(not e["free_food"] for e in upcoming)

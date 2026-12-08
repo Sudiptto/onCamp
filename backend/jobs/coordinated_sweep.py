@@ -114,14 +114,11 @@ def run_coordinated_sweep(
         due_count = due.order_by(None).count()
         clubs = due.limit(limit).all()
         summary = {"due": due_count, "selected": len(clubs), "checked": 0, "events": 0,
-                   "failed": 0, "archived_events": archived_events,
-                   "cancelled": 0, "changed": 0, "flagged": 0, "credits_by_club": {}}
+                   "failed": 0, "archived_events": archived_events}
         for club in clubs:
             checkpoint = ClubPostCheckpoint.query.filter_by(club_id=club.id).first()
             try:
-                credits_before = client.credits_charged
                 first, medias = _fetch_posts(client, club.instagram_handle, checkpoint, now)
-                summary["credits_by_club"][club.instagram_handle] = client.credits_charged - credits_before
                 latest = parse_latest_post(first)
                 last_post_at = latest["taken_at"] if latest else None
                 record = {
@@ -141,9 +138,6 @@ def run_coordinated_sweep(
                         summary["failed"] += 1
                         continue
                     summary["events"] += len(result["events"])
-                    summary["cancelled"] += result["events_cancelled"]
-                    summary["changed"] += result["events_changed"]
-                    summary["flagged"] += result["events_flagged"]
                 sync_club_activity([record], now=now)
                 summary["checked"] += 1
             except LurkAPIError as exc:

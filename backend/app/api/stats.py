@@ -55,9 +55,7 @@ def _build_stats():
     # count once, and an event with no group counts as itself.
     one_per_event = func.coalesce(Event.group_key, literal("event:") + cast(Event.id, String))
     upcoming = (
-        db.session.query(func.count(distinct(one_per_event)))
-        .filter(Event.start_time >= campus_now(), Event.status != "cancelled")
-        .scalar()
+        db.session.query(func.count(distinct(one_per_event))).filter(Event.start_time >= campus_now()).scalar()
     )
     return {
         # Only a rounded milestone. Never the real count, never any user info.

@@ -326,19 +326,3 @@ test('club summaries and related events count co-hosts', () => {
   const other = event({ event_id: 'b-only', club_id: '2' })
   assert.deepEqual(moreFromClub([cohosted(), other], cohosted()).map((e) => e.event_id), ['b-only'])
 })
-
-test('a cancelled event is never the one featured as happening today', () => {
-  const cancelled = event({ event_id: 'off', start_time: '17:00', status: 'cancelled' })
-  const upcoming = event({ event_id: 'on', start_time: '19:00' })
-  assert.equal(pickFeatured([cancelled, upcoming], NOW).event_id, 'on')
-  assert.equal(pickFeatured([cancelled], NOW), null)
-})
-
-test('a cancelled event does not count towards a club\'s upcoming events', () => {
-  const rows = summarizeClubs(
-    [event({ event_id: 'a' }), event({ event_id: 'b', status: 'cancelled' })],
-    [{ id: 1, name: 'Hunter Coding Club' }],
-    '2026-11-18',
-  )
-  assert.equal(rows[0].upcoming, 1)
-})

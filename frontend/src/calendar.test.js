@@ -87,15 +87,3 @@ test('bulk export includes each event in one calendar with its own date and UID'
   assert.match(ics, /DTSTART;VALUE=DATE:20261113\r\n/)
   assert.match(ics, /DTEND;VALUE=DATE:20261114\r\n/)
 })
-
-test('a cancelled event is left out of the ics file', () => {
-  const ics = buildIcsEvents([event, { ...event, event_id: 'post:off', status: 'cancelled' }], new Date('2026-11-09T12:00:00Z'))
-  assert.equal(ics.match(/BEGIN:VEVENT/g).length, 1)
-  assert.ok(!ics.includes('post:off'))
-})
-
-test('an event that may have changed says so in the ics description', () => {
-  const doubtful = { ...event, status: 'needs_confirmation', status_note: 'The club may have changed this. Check their post.' }
-  const ics = buildIcs(doubtful, new Date('2026-11-09T12:00:00Z')).replace(/\r\n /g, '')
-  assert.ok(ics.includes('Heads up: The club may have changed this. Check their post.'))
-})

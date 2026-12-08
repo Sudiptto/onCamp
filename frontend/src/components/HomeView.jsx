@@ -1,5 +1,4 @@
 import { formatLongDate, formatTimeRange, toISODate } from '../dates'
-import { eventNotice } from '../eventStatus.js'
 import { groupByDate, hasClockTime, hostLabel, pickFeatured, whenLabel } from '../filters.js'
 import ClubMark from './ClubMark'
 import EventTile from './EventTile'
@@ -11,7 +10,6 @@ const LOCKED_PER_DAY = 3
 export default function HomeView({ events, now, live, title, onOpen, lockedEvents = [], onSignIn }) {
   const today = toISODate(now)
   const featured = live ? pickFeatured(events, now) : null
-  const featuredNotice = featured ? eventNotice(featured) : null
   const todayCount = live ? events.filter((event) => event.date === today).length : 0
   const rest = featured ? events.filter((event) => event !== featured) : events
 
@@ -39,7 +37,6 @@ export default function HomeView({ events, now, live, title, onOpen, lockedEvent
               <ClubMark name={featured.club_name} src={featured.club_pfp} />
               <span className="hero-club">{hostLabel(featured)}</span>
               {featured.free_food && <span className="food-pill">Free food</span>}
-              {featuredNotice && <span className={`status-pill is-${featuredNotice.tone}`}>{featuredNotice.label}</span>}
             </span>
             <span className="hero-title">{featured.event_name}</span>
             <span className="hero-when">{whenLabel(featured, now)}{hasClockTime(featured) && ` · ${formatTimeRange(featured.start_time, featured.end_time)}`}</span>

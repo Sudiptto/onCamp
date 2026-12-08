@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 
 import { downloadIcs, googleCalendarUrl } from '../calendar'
 import { formatLongDate, formatTimeRange } from '../dates'
-import { eventNotice } from '../eventStatus.js'
 import { hasClockTime, hostsOf, instagramHandle } from '../filters.js'
 import useDialogFocus from '../useDialogFocus'
 import ClubMark from './ClubMark'
@@ -29,8 +28,6 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
 
   const hosts = hostsOf(event)
   const posts = event.posts?.length > 1 ? event.posts : []
-  const notice = eventNotice(event)
-  const cancelled = notice?.status === 'cancelled'
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -54,12 +51,6 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
 
         <h2 id="sheet-title">{event.event_name}</h2>
         {event.free_food && <p className="food-pill is-large">Free food</p>}
-        {notice && (
-          <p className={`event-notice is-${notice.tone}`} role="note">
-            <strong>{notice.label}.</strong> {notice.text}
-            {notice.url && <> <a href={notice.url} target="_blank" rel="noreferrer">See the club's post ↗</a></>}
-          </p>
-        )}
 
         <dl className="sheet-facts">
           <div>
@@ -90,19 +81,16 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
           </ul>
         )}
 
-        {/* a cancelled event has nothing to add or sign up for, but a saved one can still be removed */}
-        {(!cancelled || (saved && event.id != null)) && (
-          <div className="sheet-actions">
-            {!cancelled && <a className="btn btn-primary" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer" onClick={onCalendarAction}>Add to Google Calendar</a>}
-            {!cancelled && <button type="button" className="btn" onClick={(click) => onCalendarAction(click) && downloadIcs(event)}>Download .ics</button>}
-            {event.id != null && (
-              <button type="button" className={saved ? 'btn is-saved' : 'btn'} aria-pressed={saved} onClick={() => onToggleSave(event)}>
-                {saved ? 'Saved' : 'Save'}
-              </button>
-            )}
-            {!cancelled && safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
-          </div>
-        )}
+        <div className="sheet-actions">
+          <a className="btn btn-primary" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer" onClick={onCalendarAction}>Add to Google Calendar</a>
+          <button type="button" className="btn" onClick={(click) => onCalendarAction(click) && downloadIcs(event)}>Download .ics</button>
+          {event.id != null && (
+            <button type="button" className={saved ? 'btn is-saved' : 'btn'} aria-pressed={saved} onClick={() => onToggleSave(event)}>
+              {saved ? 'Saved' : 'Save'}
+            </button>
+          )}
+          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
+        </div>
 
         <h3>{hosts.length > 1 ? 'More from these clubs' : 'More from this club'}</h3>
         {related.length > 0

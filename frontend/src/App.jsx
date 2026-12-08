@@ -14,7 +14,6 @@ import QuickFilters from './components/QuickFilters'
 import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcsEvents } from './calendar'
-import { isCancelled } from './eventStatus.js'
 import { allowCalendarAction } from './calendarAccess'
 import { lockedForDate, neighborDates, pillText } from './dateJump'
 import { useAuth } from './context/AuthContext'
@@ -614,12 +613,12 @@ export default function App() {
                             <span className="day-top" aria-hidden="true">
                               <span className="day-number">{date.getDate()}</span>
                             </span>
-                            {dayEvents.some((event) => !isCancelled(event)) && (
+                            {dayEvents.length > 0 && (
                               <span className={hasFood ? 'day-dot is-food' : 'day-dot'} aria-hidden="true" />
                             )}
                             <span className="day-chips">
                               {dayEvents.slice(0, 2).map((event) => (
-                                <span key={event.event_id} className={['day-chip', event.free_food && 'is-food', isCancelled(event) && 'is-cancelled'].filter(Boolean).join(' ')}>
+                                <span key={event.event_id} className={event.free_food ? 'day-chip is-food' : 'day-chip'}>
                                   {event.free_food && (
                                     <svg className="day-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
                                       <path d="M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-2 2-3 5-3 8h3v10" />

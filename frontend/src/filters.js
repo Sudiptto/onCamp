@@ -1,5 +1,4 @@
 import { daysUntil, toISODate } from './dates.js'
-import { isCancelled } from './eventStatus.js'
 
 export const QUICK_FILTERS = [
   { id: 'all', label: 'All' },
@@ -79,8 +78,7 @@ export function pickFeatured(events, now = new Date()) {
   const current = now.getHours() * 60 + now.getMinutes()
   return events.find((event) => {
     const end = endMinutes(event)
-    // a cancelled event isn't what's happening today, it stays in the list below with its label
-    return event.date === today && !isCancelled(event) && (!hasClockTime(event) || end === null || current < end)
+    return event.date === today && (!hasClockTime(event) || end === null || current < end)
   }) ?? null
 }
 
@@ -100,7 +98,7 @@ export function summarizeClubs(events, clubs, today) {
     for (const host of hostsOf(event)) {
       const id = String(host.club_id)
       const row = info.get(id) ?? { pfp: host.club_pfp, link: host.club_link, upcoming: 0 }
-      if (event.date >= today && !isCancelled(event)) row.upcoming += 1
+      if (event.date >= today) row.upcoming += 1
       info.set(id, row)
     }
   }

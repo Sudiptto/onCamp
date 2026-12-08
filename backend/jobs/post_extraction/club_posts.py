@@ -24,38 +24,16 @@ How the schedule fits together (this is the hard part of the cron job):
    event_matching.py narrow the day's events down to a few. A match saves the new event with a shared group_key, so
    the site shows one card. A collab post has one post id on both accounts, so we just record the second club as a
    co-host.
-8. Events can change after we save them (see event_changes.py). A post that cancels or moves one we have marks that
-   event instead of becoming a new one. Edited captions and posts that vanish from the club's page are caught from
-   the same page of posts, so none of this costs another Lurk call. EVENT_CHANGE_MODE decides if it only logs.
 """
 
 import logging
 import re
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
-
-from sqlalchemy import or_, select
 
 from app.extensions import db
 from app.models import ArchivedEvent, Club, ClubActivity, ClubPostCheckpoint, College, Event, EventCohost
 from app.services.event_archive import campus_now, event_has_passed
-from app.services.event_changes import (
-    CANCELLED,
-    CHANGED,
-    MISSED_LIMIT,
-    NEEDS_CONFIRMATION,
-    ChangePlan,
-    apply_plan,
-    caption_fingerprint,
-    change_mode,
-    change_words,
-    clear_flag,
-    edit_changes,
-    missing_plan,
-    pick_targets,
-    plan_change,
-)
 from app.services.event_dedupe import fill_missing_fields, titles_match
 from app.services.event_matching import EventFacts, conflict, partners, times_conflict
 from jobs.activity_check.buckets import ACTIVE_CHECK_INTERVAL_DAYS
@@ -284,127 +262,6 @@ def _with_flyer(post, details, club, college, posted_at, read_flyer, counts):
     return merge_flyer_details(details, flyer)
 
 
-def _live_events(club: Club, local_now: datetime) -> list[Event]:
-    # the club's upcoming events plus the ones it co-hosts, a collab post is only saved under one club
-    cohosted = select(EventCohost.post_id).where(EventCohost.club_id == club.id)
-    events = Event.query.filter(
-        or_(Event.club_id == club.id, Event.post_id.in_(cohosted)),
-        Event.status != CANCELLED,
-    ).all()
-    return [e for e in events if e.start_time is None or not event_has_passed(e.start_time, e.end_time, local_now)]
-
-
-def _with_group(events: list[Event]) -> list[Event]:
-    # a grouped event is one card for several clubs, so a change to one is a question about all of them
-    keys = {event.group_key for event in events if event.group_key}
-    if not keys:
-        return events
-    members = Event.query.filter(Event.group_key.in_(keys)).all()
-    return list({event.id: event for event in [*events, *members]}.values())
-
-
-def _can_move(event: Event, start_time: datetime, local_now: datetime) -> bool:
-    # An event can't be moved into the past. It also can't land on a day where this club already has the same title,
-    # that would break uq_events_club_title_day.
-    if event_has_passed(start_time, None, local_now):
-        return False
-    same_day = Event.same_day_events(event.club_id, start_time)
-    return not any(other.id != event.id and other.title.lower() == event.title.lower() for other in same_day)
-
-
-def _run_plan(plan, club, post_url, local_now, mode, counts, why) -> None:
-    if plan.status == CHANGED and plan.start_time and not _can_move(plan.targets[0], plan.start_time, local_now):
-        plan = replace(plan, status=NEEDS_CONFIRMATION)
-    if mode != "live":
-        names = ", ".join(event.title for event in plan.targets)
-        logger.info("Event change (%s) for @%s: %s -> %s (%s)", mode, club.instagram_handle, names, plan.status, why)
-        return
-    counts[plan.status] += apply_plan(plan, post_url)
-
-
-def _handle_change(club, post, details, live, local_now, mode, counts) -> bool:
-    """Checks one new post for a cancellation or move of an event we already have.
-
-    Returns True when the post is about a change, so it shouldn't also be read as a new event. If only the word list
-    caught it (the AI said "none"), the event still gets a notice but the post carries on as a normal one.
-    """
-    ai_change = details.get("change") or "none"
-    words = change_words(post["caption"])
-    if ai_change == "none" and words is None:
-        return False
-    # only a cancellation names the original date, a reschedule names the new one
-    day = details["start_time"].date() if ai_change == "cancelled" and details.get("start_time") else None
-    targets = pick_targets([e for e in live if e.status != CANCELLED], details.get("title"), post["caption"], day)
-    plan = plan_change(
-        club.id, ai_change, words, _with_group(targets),
-        details.get("start_time"), details.get("end_time"), details.get("location"),
-    )
-    if plan is None:
-        return False
-    _run_plan(plan, club, post["post_url"], local_now, mode, counts, f"post {post['post_id']}")
-    return ai_change != "none" and mode == "live"
-
-
-def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, mode, counts) -> None:
-    """Compares the club's own events with the page of posts we just fetched. No extra Lurk call, the page is here.
-
-    1. A caption that changed since we last read it gets read again (one AI call) and compared with what we saved.
-       It only counts if the AI sees a change, or a date or room clearly differs.
-    2. An event whose post is missing from the page twice in a row gets a "check with the club" notice. Posts older
-       than the page don't count since the page can't show them, and an empty page counts for nothing.
-    """
-    items = raw_medias.get("items") if isinstance(raw_medias, dict) else None
-    if not items:
-        return
-    page = {post["post_id"]: post for post in extract_recent_posts({"items": items}, len(items))}
-    # Pinned posts can lead the page, so the oldest post it covers is the last one in the provider's order.
-    last = extract_recent_posts({"items": [items[-1]]}, 1)
-    floor = _naive_utc(last[0]["taken_at"]) if last else None
-
-    for event in (e for e in live if e.club_id == club.id and e.post_id):
-        post = page.get(event.post_id)
-        if post is None:
-            if floor is None or event.posted_at is None or event.posted_at <= floor:
-                continue
-            event.missed_checks += 1
-            if event.missed_checks >= MISSED_LIMIT and event.status != NEEDS_CONFIRMATION:
-                _run_plan(missing_plan(event), club, event.source_url or "", local_now, mode, counts, "post missing")
-            continue
-
-        event.missed_checks = 0
-        fingerprint = caption_fingerprint(post["caption"])
-        if event.caption_hash is None:
-            # saved before we kept fingerprints, so there is nothing to compare with yet
-            event.caption_hash = fingerprint
-            continue
-        if fingerprint == event.caption_hash:
-            continue
-
-        try:
-            details = extractor(post["caption"], _naive_utc(post["taken_at"]), club.name, college.name)
-        except ExtractionError as exc:
-            # the old fingerprint stays, so the next scan tries this caption again
-            logger.warning("Edit check skipped for post %s: %s", event.post_id, exc)
-            continue
-        counts["rechecks"] += 1
-        event.caption_hash = fingerprint
-
-        plan = None
-        ai_change = details.get("change") or "none"
-        if ai_change != "none":
-            plan = plan_change(
-                club.id, ai_change, change_words(post["caption"]), _with_group([event]),
-                details.get("start_time"), details.get("end_time"), details.get("location"),
-            )
-        if plan is None:
-            diff = edit_changes(event, details)
-            if diff:
-                plan = ChangePlan(CHANGED, [event], diff.get("start_time"), None, diff.get("location"))
-        if plan is not None:
-            _run_plan(plan, club, post["post_url"], local_now, mode, counts, "caption edited")
-    db.session.commit()
-
-
 def process_club_posts(
     club: Club,
     raw_medias: Any,
@@ -440,17 +297,8 @@ def process_club_posts(
         checkpoint.last_post_id if checkpoint else None,
     )
 
-    mode = change_mode()
-    live: list[Event] = []
-    change_counts = {CANCELLED: 0, CHANGED: 0, NEEDS_CONFIRMATION: 0, "rechecks": 0}
-    if mode != "off":
-        live = _live_events(club, local_now)
-        # a club's first scan only has the posts since the cutoff, so it can't tell what's missing from the page
-        if checkpoint is not None:
-            _recheck_live_events(club, college, raw_medias, live, extractor, local_now, mode, change_counts)
-
     events: list[Event] = []
-    not_events = past_events = undated_events = duplicate_events = change_posts = 0
+    not_events = past_events = undated_events = duplicate_events = 0
     # looked up here, not in the signature, so tests can swap it out
     judge = duplicate_judge or judge_same_event_with_deepseek
     read_flyer = flyer_reader or read_post_flyer
@@ -464,12 +312,6 @@ def process_club_posts(
         except ExtractionError as exc:
             error = f"{post['post_id']}: {exc}"
             break
-        if mode != "off" and _handle_change(club, post, details, live, local_now, mode, change_counts):
-            # it's about an event we already have, so it isn't a new one
-            change_posts += 1
-            checkpoint = _save_checkpoint(checkpoint, club.id, now, post["post_id"], posted_at)
-            db.session.commit()
-            continue
         details = _with_flyer(post, details, club, college, posted_at, read_flyer, flyer_counts)
         form_url = details.get("google_form_url") or find_google_form_url(post["caption"])
 
@@ -492,8 +334,6 @@ def process_club_posts(
                     description=details["description"],
                     is_free_food=details["has_free_food"],
                 )
-                if mode == "live":
-                    clear_flag(original)
                 duplicate_events += 1
             else:
                 event = Event(
@@ -508,15 +348,11 @@ def process_club_posts(
                     is_free_food=details["has_free_food"],
                     google_form_url=form_url,
                     source_url=post["post_url"],
-                    caption_hash=caption_fingerprint(post["caption"]),
-                    posted_at=posted_at,
                 )
                 if partner is not None:
                     _join_group(event, partner)
                 db.session.add(event)
                 events.append(event)
-                # a cancellation can come in the same scan as the post it cancels
-                live.append(event)
 
         checkpoint = _save_checkpoint(checkpoint, club.id, now, post["post_id"], posted_at)
         db.session.commit()
@@ -529,17 +365,12 @@ def process_club_posts(
     return {
         "fetched": len(recent),
         "already_checked": len(recent) - len(new_posts),
-        "processed": len(events) + not_events + past_events + undated_events + duplicate_events + change_posts,
+        "processed": len(events) + not_events + past_events + undated_events + duplicate_events,
         "events": events,
         "not_events": not_events,
         "past_events": past_events,
         "undated_events": undated_events,
         "duplicate_events": duplicate_events,
-        "change_posts": change_posts,
-        "events_cancelled": change_counts[CANCELLED],
-        "events_changed": change_counts[CHANGED],
-        "events_flagged": change_counts[NEEDS_CONFIRMATION],
-        "caption_rechecks": change_counts["rechecks"],
         "ai_duplicate_checks": ai_counts["ai_checks"],
         "ai_duplicates_found": ai_counts["ai_duplicates"],
         "ai_cohosts_found": ai_counts["ai_cohosts"],
