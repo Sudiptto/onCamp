@@ -53,7 +53,7 @@ function description(event) {
   const lines = [`Hosted by ${hostsOf(event).map((host) => host.club_name).join(', ')}.`]
   if (event.free_food) lines.push('Free food!')
   if (event.post_link) lines.push(`Original post: ${event.post_link}`)
-  if (event.event_link) lines.push(`Sign up: ${event.event_link}`)
+  if (event.event_link) lines.push(`Register: ${event.event_link}`)
   return lines.join('\n')
 }
 

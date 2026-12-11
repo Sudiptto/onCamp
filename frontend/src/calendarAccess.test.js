@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { CALENDAR_SIGN_IN_MESSAGE, allowCalendarAction } from './calendarAccess.js'
+import {
+  CALENDAR_SIGN_IN_MESSAGE,
+  REGISTER_SIGN_IN_MESSAGE,
+  allowCalendarAction,
+  allowRegisterAction,
+} from './calendarAccess.js'
 
 function fakeClick() {
   return {
@@ -41,4 +46,26 @@ test('works when there is no click event', () => {
 
   assert.equal(allowed, false)
   assert.equal(prompts.length, 1)
+})
+
+test('signed in users can open the registration form', () => {
+  const click = fakeClick()
+  const prompts = []
+
+  const allowed = allowRegisterAction({ id: 1 }, click, (message) => prompts.push(message))
+
+  assert.equal(allowed, true)
+  assert.equal(click.prevented, false)
+  assert.deepEqual(prompts, [])
+})
+
+test('signed out users are asked to sign in before registering', () => {
+  const click = fakeClick()
+  const prompts = []
+
+  const allowed = allowRegisterAction(null, click, (message) => prompts.push(message))
+
+  assert.equal(allowed, false)
+  assert.equal(click.prevented, true)
+  assert.deepEqual(prompts, [REGISTER_SIGN_IN_MESSAGE])
 })

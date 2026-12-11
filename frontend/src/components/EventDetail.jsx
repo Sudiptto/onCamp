@@ -9,7 +9,7 @@ import EventTile from './EventTile'
 import { safeHttpUrl } from '../links.js'
 
 // bottom sheet on phones, centered card on desktop. Escape or tapping outside closes it
-export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onCalendarAction, onOpen }) {
+export default function EventDetail({ event, now, saved, related, onClose, onToggleSave, onCalendarAction, onRegisterAction, onOpen }) {
   const dialogRef = useDialogFocus()
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               <li key={post.post_link || index}>
                 <strong>{post.event_name}</strong> · {post.club_name}
                 {safeHttpUrl(post.post_link) && <> · <a href={safeHttpUrl(post.post_link)} target="_blank" rel="noreferrer">Post ↗</a></>}
-                {safeHttpUrl(post.event_link) && <> · <a href={safeHttpUrl(post.event_link)} target="_blank" rel="noreferrer">Sign up ↗</a></>}
+                {safeHttpUrl(post.event_link) && <> · <a href={safeHttpUrl(post.event_link)} target="_blank" rel="noreferrer" onClick={onRegisterAction}>Register ↗</a></>}
               </li>
             ))}
           </ul>
@@ -89,7 +89,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               {saved ? 'Saved' : 'Save'}
             </button>
           )}
-          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
+          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer" onClick={onRegisterAction}>Register</a>}
         </div>
 
         <h3>{hosts.length > 1 ? 'More from these clubs' : 'More from this club'}</h3>

@@ -14,7 +14,7 @@ import QuickFilters from './components/QuickFilters'
 import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcsEvents } from './calendar'
-import { allowCalendarAction } from './calendarAccess'
+import { allowCalendarAction, allowRegisterAction } from './calendarAccess'
 import { lockedForDate, neighborDates, pillText } from './dateJump'
 import { useAuth } from './context/AuthContext'
 import {
@@ -302,6 +302,11 @@ export default function App() {
   // gate for the calendar buttons
   function onCalendarAction(click) {
     return allowCalendarAction(user, click, openSignIn)
+  }
+
+  // gate for the Register links
+  function onRegisterAction(click) {
+    return allowRegisterAction(user, click, openSignIn)
   }
 
   async function onToggleSave(event) {
@@ -689,6 +694,7 @@ export default function App() {
           onClose={() => setDetail(null)}
           onToggleSave={onToggleSave}
           onCalendarAction={onCalendarAction}
+          onRegisterAction={onRegisterAction}
           onOpen={setDetail}
         />
       )}
