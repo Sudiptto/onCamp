@@ -427,3 +427,17 @@ def test_cancel_then_reschedule_in_one_scan_leaves_one_event(app):
 
     event = Event.query.one()
     assert (event.status, event.start_time, event.location) == ("changed", MOVED, "HW 416")
+
+
+def test_a_missing_post_that_comes_back_clears_its_notice(app):
+    club = add_club(1)
+    announce(club)
+    page = [("2", "hello", 60), ("0", "an older post", -60)]
+    scan(club, page)
+    scan(club, page)
+    assert Event.query.one().status == "needs_confirmation"
+
+    scan(club, [("2", "hello", 60), ("1", ANNOUNCE, 0), ("0", "an older post", -60)])
+
+    event = Event.query.one()
+    assert (event.status, event.status_note, event.missed_checks) == ("active", None, 0)

@@ -51,6 +51,7 @@ from app.services.event_changes import (
     change_mode,
     change_words,
     clear_flag,
+    clear_missing_flag,
     edit_changes,
     missing_plan,
     pick_targets,
@@ -374,6 +375,8 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
             continue
 
         event.missed_checks = 0
+        if mode == "live":
+            clear_missing_flag(event)
         fingerprint = caption_fingerprint(post["caption"])
         if event.caption_hash is None:
             # saved before we kept fingerprints, so there is nothing to compare with yet

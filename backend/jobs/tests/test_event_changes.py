@@ -230,3 +230,19 @@ def test_a_post_that_still_says_cancelled_leaves_the_cancellation_alone():
     assert not reinstate(target, "none", "Cultural Night is cancelled")
     assert not reinstate(target, "cancelled", "Cultural Night tonight!")
     assert target.status == CANCELLED
+
+
+def test_the_missing_post_notice_clears_but_other_notices_stay():
+    from app.services.event_changes import MISSING_NOTE, clear_missing_flag, missing_plan
+
+    gone = event(status=NEEDS_CONFIRMATION)
+    apply_plan(missing_plan(gone), "https://www.instagram.com/p/abc/")
+    assert gone.status_note.startswith(MISSING_NOTE)
+    assert clear_missing_flag(gone) and gone.status == ACTIVE and gone.status_note is None
+
+    asked = event(status=NEEDS_CONFIRMATION)
+    asked.status_note = "The club may have changed or cancelled this. Check their post."
+    assert not clear_missing_flag(asked) and asked.status == NEEDS_CONFIRMATION
+
+    moved = event(status=CHANGED)
+    assert not clear_missing_flag(moved) and moved.status == CHANGED

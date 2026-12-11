@@ -231,6 +231,18 @@ def reinstate(event: Any, ai_change: str | None, caption: str | None) -> bool:
     return True
 
 
+MISSING_NOTE = "The club's post for this event isn't on their page anymore."
+
+
+def clear_missing_flag(event: Any) -> bool:
+    """The post is back on the club's page, so a notice that only said it was missing goes away."""
+    if event.status != NEEDS_CONFIRMATION or not (event.status_note or "").startswith(MISSING_NOTE):
+        return False
+    event.status = ACTIVE
+    event.status_note = None
+    return True
+
+
 def missing_plan(event: Any) -> ChangePlan:
     return ChangePlan(
         NEEDS_CONFIRMATION, [event], note="The club's post for this event isn't on their page anymore. Check with them."
