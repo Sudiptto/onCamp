@@ -383,3 +383,47 @@ def test_upgrade_adds_the_columns_to_an_old_database_and_is_safe_to_rerun(app):
     assert upgrade() == []
     announce(add_club(1))
     assert Event.query.one().status == "active"
+
+
+
+# cancelled events coming back
+
+def test_a_new_announcement_turns_a_cancellation_into_a_question(app):
+    club = add_club(1)
+    announce(club)
+    post_about(club, "Cultural Night is cancelled", post_id="2", start_time=NIGHT, change="cancelled")
+    assert Event.query.one().status == "cancelled"
+
+    result = post_about(club, "Cultural Night is back on at HW 416!", post_id="3", is_event=True,
+                        start_time=NIGHT, location="HW 416")
+
+    assert (Event.query.one().status, result["duplicate_events"]) == ("needs_confirmation", 1)
+
+
+def test_a_reschedule_after_a_cancellation_brings_the_event_back(app):
+    club = add_club(1)
+    announce(club)
+    post_about(club, "Cultural Night is cancelled", post_id="2", start_time=NIGHT, change="cancelled")
+
+    result = post_about(club, "Cultural Night has been rescheduled to Dec 5 at 7pm", post_id="3", is_event=True,
+                        start_time=MOVED, change="rescheduled")
+
+    event = Event.query.one()
+    assert (event.status, event.start_time, event.location) == ("changed", MOVED, "HW 416")
+    assert result["change_posts"] == 1
+
+
+def test_cancel_then_reschedule_in_one_scan_leaves_one_event(app):
+    club = add_club(1)
+    cancel = "Cultural Night is cancelled"
+    resched = "Cultural Night has been rescheduled to Dec 5 at 7pm"
+    details = {
+        ANNOUNCE: {"is_event": True, "title": "Cultural Night", "start_time": NIGHT, "location": "HW 416"},
+        cancel: {"title": "Cultural Night", "start_time": NIGHT, "change": "cancelled"},
+        resched: {"is_event": True, "title": "Cultural Night", "start_time": MOVED, "change": "rescheduled"},
+    }
+
+    scan(club, [("3", resched, 120), ("2", cancel, 60), ("1", ANNOUNCE, 0)], details)
+
+    event = Event.query.one()
+    assert (event.status, event.start_time, event.location) == ("changed", MOVED, "HW 416")

@@ -200,3 +200,33 @@ def test_a_room_change_ignores_a_date_only_time():
     assert plan.status == CHANGED and plan.start_time is None
     apply_plan(plan)
     assert (target.start_time, target.location) == (NIGHT, "HN 118")
+
+
+def test_a_reschedule_brings_a_cancelled_event_back():
+    target = event(status=CANCELLED)
+    plan = plan_change(1, "rescheduled", "moved", [target], start_time=LATER_NIGHT)
+    assert apply_plan(plan) == 1
+    assert (target.status, target.start_time) == (CHANGED, LATER_NIGHT)
+
+
+def test_a_room_change_does_not_bring_a_cancelled_event_back():
+    target = event(status=CANCELLED)
+    assert apply_plan(plan_change(1, "location_changed", "moved", [target], location="HN 118")) == 0
+    assert target.status == CANCELLED
+
+
+def test_a_plain_announcement_turns_a_cancellation_into_a_question():
+    from app.services.event_changes import reinstate
+
+    target = event(status=CANCELLED)
+    assert reinstate(target, "none", "Cultural Night tonight at HW 416!")
+    assert target.status == NEEDS_CONFIRMATION and target.status_note
+
+
+def test_a_post_that_still_says_cancelled_leaves_the_cancellation_alone():
+    from app.services.event_changes import reinstate
+
+    target = event(status=CANCELLED)
+    assert not reinstate(target, "none", "Cultural Night is cancelled")
+    assert not reinstate(target, "cancelled", "Cultural Night tonight!")
+    assert target.status == CANCELLED

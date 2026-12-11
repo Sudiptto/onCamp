@@ -199,8 +199,9 @@ def apply_plan(plan: ChangePlan, post_url: str = "") -> int:
     """Writes the plan onto each event it covers. Returns how many events it touched."""
     touched = 0
     for event in plan.targets:
-        # a cancelled event only comes back through a new announcement, not through a vaguer post
-        if event.status == CANCELLED and plan.status != CANCELLED:
+        # a cancelled event only comes back through an explicit reschedule, not through a vaguer post
+        reschedule = plan.status == CHANGED and plan.start_time is not None
+        if event.status == CANCELLED and plan.status != CANCELLED and not reschedule:
             continue
         if plan.status == CHANGED:
             _move(event, plan)
@@ -217,6 +218,16 @@ def clear_flag(event: Any) -> bool:
         return False
     event.status = ACTIVE
     event.status_note = None
+    return True
+
+
+def reinstate(event: Any, ai_change: str | None, caption: str | None) -> bool:
+    """A new announcement after a cancellation. It only turns the cancellation into a question, because a
+    wrongly un-cancelled event is as misleading as a wrongly cancelled one."""
+    if event.status != CANCELLED or (ai_change or "none") != "none" or change_words(caption) is not None:
+        return False
+    event.status = NEEDS_CONFIRMATION
+    event.status_note = "The club posted again after cancelling this event. Check their post."
     return True
 
 

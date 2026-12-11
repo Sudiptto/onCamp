@@ -55,6 +55,7 @@ from app.services.event_changes import (
     missing_plan,
     pick_targets,
     plan_change,
+    reinstate,
 )
 from app.services.event_dedupe import fill_missing_fields, titles_match
 from app.services.event_matching import EventFacts, conflict, partners, times_conflict
@@ -289,7 +290,6 @@ def _live_events(club: Club, local_now: datetime) -> list[Event]:
     cohosted = select(EventCohost.post_id).where(EventCohost.club_id == club.id)
     events = Event.query.filter(
         or_(Event.club_id == club.id, Event.post_id.in_(cohosted)),
-        Event.status != CANCELLED,
     ).all()
     return [e for e in events if e.start_time is None or not event_has_passed(e.start_time, e.end_time, local_now)]
 
@@ -334,7 +334,9 @@ def _handle_change(club, post, details, live, local_now, mode, counts) -> bool:
         return False
     # only a cancellation names the original date, a reschedule names the new one
     day = details["start_time"].date() if ai_change == "cancelled" and details.get("start_time") else None
-    targets = pick_targets([e for e in live if e.status != CANCELLED], details.get("title"), post["caption"], day)
+    # a reschedule can bring a cancelled event back, anything else leaves it alone
+    pool = live if ai_change == "rescheduled" else [e for e in live if e.status != CANCELLED]
+    targets = pick_targets(pool, details.get("title"), post["caption"], day)
     plan = plan_change(
         club.id, ai_change, words, _with_group(targets),
         details.get("start_time"), details.get("end_time"), details.get("location"),
@@ -361,7 +363,7 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
     last = extract_recent_posts({"items": [items[-1]]}, 1)
     floor = _naive_utc(last[0]["taken_at"]) if last else None
 
-    for event in (e for e in live if e.club_id == club.id and e.post_id):
+    for event in (e for e in live if e.club_id == club.id and e.post_id and e.status != CANCELLED):
         post = page.get(event.post_id)
         if post is None:
             if floor is None or event.posted_at is None or event.posted_at <= floor:
@@ -494,6 +496,7 @@ def process_club_posts(
                 )
                 if mode == "live":
                     clear_flag(original)
+                    reinstate(original, details.get("change"), post["caption"])
                 duplicate_events += 1
             else:
                 event = Event(
