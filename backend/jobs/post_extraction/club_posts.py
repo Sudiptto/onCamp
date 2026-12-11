@@ -370,7 +370,8 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
             if floor is None or event.posted_at is None or event.posted_at <= floor:
                 continue
             event.missed_checks += 1
-            if event.missed_checks >= MISSED_LIMIT and event.status != NEEDS_CONFIRMATION:
+            # an event that was already changed keeps its change notice
+            if event.missed_checks >= MISSED_LIMIT and event.status not in (NEEDS_CONFIRMATION, CHANGED):
                 _run_plan(missing_plan(event), club, event.source_url or "", local_now, mode, counts, "post missing")
             continue
 

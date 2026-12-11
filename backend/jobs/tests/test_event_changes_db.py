@@ -461,3 +461,18 @@ def test_shadow_mode_leaves_an_edit_for_live_mode_to_apply(app, monkeypatch):
 
     event = Event.query.one()
     assert (event.start_time, event.status) == (MOVED, "changed")
+
+
+def test_a_missing_post_does_not_overwrite_a_change_notice(app):
+    club = add_club(1)
+    announce(club)
+    post_about(club, "Cultural Night has been rescheduled to Dec 5 at 7pm", is_event=True,
+               start_time=MOVED, change="rescheduled")
+    assert Event.query.one().status == "changed"
+    page = [("3", "hello", 120), ("0", "an older post", -60)]
+
+    scan(club, page)
+    scan(club, page)
+
+    event = Event.query.one()
+    assert event.status == "changed" and "isn't on their page" not in event.status_note
