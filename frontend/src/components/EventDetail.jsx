@@ -75,7 +75,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               <li key={post.post_link || index}>
                 <strong>{post.event_name}</strong> · {post.club_name}
                 {safeHttpUrl(post.post_link) && <> · <a href={safeHttpUrl(post.post_link)} target="_blank" rel="noreferrer">Post ↗</a></>}
-                {safeHttpUrl(post.event_link) && <> · <a href={safeHttpUrl(post.event_link)} target="_blank" rel="noreferrer">Sign up ↗</a></>}
+                {safeHttpUrl(post.event_link) && <> · <a href={safeHttpUrl(post.event_link)} target="_blank" rel="noreferrer">Register ↗</a></>}
               </li>
             ))}
           </ul>
@@ -89,7 +89,7 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
               {saved ? 'Saved' : 'Save'}
             </button>
           )}
-          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Sign up</a>}
+          {safeHttpUrl(event.event_link) && <a className="btn" href={safeHttpUrl(event.event_link)} target="_blank" rel="noreferrer">Register</a>}
         </div>
 
         <h3>{hosts.length > 1 ? 'More from these clubs' : 'More from this club'}</h3>
