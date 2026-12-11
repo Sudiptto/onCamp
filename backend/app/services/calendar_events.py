@@ -36,6 +36,7 @@ def _format_event(event, club):
     event_id = f"post:{event.post_id}" if event.post_id else f"{event.__tablename__}:{event.id}"
     # Saved events point at the upcoming `events` row. Archived rows have their own ids.
     save_id = event.id if event.__tablename__ == "events" else None
+    status = event.status or "active"
     return {
         "id": save_id,
         "event_id": event_id,
@@ -45,7 +46,11 @@ def _format_event(event, club):
         "club_pfp": safe_link(club.profile_pic_url),
         "event_name": event.title,
         "event_link": safe_link(event.google_form_url),
-        "free_food": bool(event.is_free_food),
+        # a cancelled event isn't handing out anything
+        "free_food": bool(event.is_free_food) and status != "cancelled",
+        "status": status,
+        # archived rows only keep the status, the note was about an upcoming event
+        "status_note": getattr(event, "status_note", None),
         "date": event.start_time.date().isoformat(),
         "start_time": event.start_time.strftime("%H:%M"),
         "end_time": event.end_time.strftime("%H:%M") if event.end_time else None,
