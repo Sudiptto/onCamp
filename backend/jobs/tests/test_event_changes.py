@@ -192,3 +192,11 @@ def test_card_status_cancelled_only_when_every_post_says_so():
     assert card_status([{"status": "needs_confirmation"}, {"status": "changed"}])[0] == "needs_confirmation"
     assert card_status([{"status": "active"}, {"status": "changed"}])[0] == "changed"
     assert card_status([{"status": "active"}, {}]) == ("active", None)
+
+
+def test_a_room_change_ignores_a_date_only_time():
+    target = event()
+    plan = plan_change(1, "location_changed", "moved", [target], start_time=NIGHT.replace(hour=0), location="HN 118")
+    assert plan.status == CHANGED and plan.start_time is None
+    apply_plan(plan)
+    assert (target.start_time, target.location) == (NIGHT, "HN 118")

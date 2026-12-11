@@ -121,6 +121,13 @@ class ChangePlan:
     note: str | None = None
 
 
+def _usable_start(event: Any, start: datetime | None) -> datetime | None:
+    # a date-only read means midnight, which can't overrule a time we already know
+    if start and event.start_time and start.time() == time.min and start.date() == event.start_time.date():
+        return None
+    return start
+
+
 def plan_change(
     club_id: int,
     ai_change: str,
@@ -134,6 +141,8 @@ def plan_change(
     ai_change = ai_change if ai_change in AI_CHANGES else "none"
     if not targets or (ai_change == "none" and words is None):
         return None
+    if len(targets) == 1:
+        start_time = _usable_start(targets[0], start_time)
 
     # A grouped or co-hosted event is one card for several clubs, so one club's post isn't enough to cancel it.
     shared = any(event.club_id != club_id or event.group_key for event in targets)
