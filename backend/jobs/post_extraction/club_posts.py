@@ -392,7 +392,9 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
             logger.warning("Edit check skipped for post %s: %s", event.post_id, exc)
             continue
         counts["rechecks"] += 1
-        event.caption_hash = fingerprint
+        # shadow mode keeps the old fingerprint, so the edit is still there to apply when we go live
+        if mode == "live":
+            event.caption_hash = fingerprint
 
         plan = None
         ai_change = details.get("change") or "none"

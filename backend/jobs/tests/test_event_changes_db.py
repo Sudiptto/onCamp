@@ -441,3 +441,23 @@ def test_a_missing_post_that_comes_back_clears_its_notice(app):
 
     event = Event.query.one()
     assert (event.status, event.status_note, event.missed_checks) == ("active", None, 0)
+
+
+def test_shadow_mode_leaves_an_edit_for_live_mode_to_apply(app, monkeypatch):
+    monkeypatch.setenv("EVENT_CHANGE_MODE", "shadow")
+    club = add_club(1)
+    announce(club)
+    before = Event.query.one().caption_hash
+    edited = "Cultural Night, now Dec 5 at 7pm, HW 416"
+    fields = {edited: {"is_event": True, "title": "Cultural Night", "start_time": MOVED, "location": "HW 416"}}
+
+    scan(club, [("1", edited, 0)], fields)
+
+    event = Event.query.one()
+    assert (event.caption_hash, event.status, event.start_time) == (before, "active", NIGHT)
+
+    monkeypatch.setenv("EVENT_CHANGE_MODE", "live")
+    scan(club, [("1", edited, 0)], fields)
+
+    event = Event.query.one()
+    assert (event.start_time, event.status) == (MOVED, "changed")
