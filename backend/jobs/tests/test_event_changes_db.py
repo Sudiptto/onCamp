@@ -476,3 +476,67 @@ def test_a_missing_post_does_not_overwrite_a_change_notice(app):
 
     event = Event.query.one()
     assert event.status == "changed" and "isn't on their page" not in event.status_note
+
+
+
+# shared events: the other host speaks after the cancelling one
+
+def test_the_other_host_confirming_afterwards_clears_the_question(app):
+    first, second = add_club(1), add_club(2)
+    announce(first)
+    db.session.add(EventCohost(post_id="1", club_id=second.id))
+    db.session.commit()
+    post_about(second, "Cultural Night is cancelled", post_id="9", start_time=NIGHT, change="cancelled")
+    assert Event.query.one().status == "needs_confirmation"
+
+    post_about(first, "Cultural Night tonight at HW 416!", post_id="3", is_event=True,
+               start_time=NIGHT, location="HW 416")
+
+    assert Event.query.one().status == "active"
+
+
+def test_the_other_host_confirming_first_does_not_stop_a_later_cancellation_question(app):
+    first, second = add_club(1), add_club(2)
+    announce(first)
+    db.session.add(EventCohost(post_id="1", club_id=second.id))
+    db.session.commit()
+    post_about(first, "Cultural Night tonight at HW 416!", post_id="3", is_event=True,
+               start_time=NIGHT, location="HW 416")
+    assert Event.query.one().status == "active"
+
+    post_about(second, "Cultural Night is cancelled", post_id="9", start_time=NIGHT, change="cancelled")
+
+    assert Event.query.one().status == "needs_confirmation"
+
+
+# same title on different days
+
+def test_an_undated_cancellation_flags_every_event_with_that_title_and_cancels_none(app):
+    club = add_club(1)
+    announce(club, start=NIGHT, post_id="1")
+    announce(club, start=MOVED, post_id="2")
+
+    post_about(club, "Cultural Night is cancelled", post_id="3", change="cancelled")
+
+    assert {event.status for event in Event.query} == {"needs_confirmation"}
+
+
+def test_a_dated_cancellation_only_cancels_that_day(app):
+    club = add_club(1)
+    announce(club, start=NIGHT, post_id="1")
+    announce(club, start=MOVED, post_id="2")
+
+    post_about(club, "Cultural Night is cancelled", post_id="3", start_time=MOVED, change="cancelled")
+
+    assert {event.start_time.day: event.status for event in Event.query} == {4: "active", 5: "cancelled"}
+
+
+# known limit: a recap that mentions a move gives a notice, never a cancellation
+
+def test_a_recap_that_mentions_a_move_only_gives_a_notice(app):
+    club = add_club(1)
+    announce(club)
+
+    scan(club, [("2", "Thanks for coming to Cultural Night! We moved to a new room for next week.", 60)])
+
+    assert Event.query.one().status == "needs_confirmation"
