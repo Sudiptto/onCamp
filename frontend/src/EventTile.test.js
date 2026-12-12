@@ -69,3 +69,27 @@ test('the day sidebar passes the saved state to its tiles', () => {
   }))
   assert.match(html, /aria-label="Remove Open Mic from saved"/)
 })
+
+test('a cancelled tile cannot be newly saved', () => {
+  const html = tile({ event: { ...EVENT, status: 'cancelled' }, onToggleSave() {} })
+  assert.match(html, /class="tile is-cancelled"/)
+  assert.doesNotMatch(html, /tile-save/)
+})
+
+test('a cancelled tile that was saved can still be removed', () => {
+  const html = tile({ event: { ...EVENT, status: 'cancelled' }, saved: true, onToggleSave() {} })
+  assert.match(html, /aria-label="Remove Open Mic from saved"/)
+  assert.match(html, /class="tile is-cancelled has-save"/)
+})
+
+test('a tile that needs checking still has its bookmark', () => {
+  const html = tile({ event: { ...EVENT, status: 'needs_confirmation', status_note: 'Check their post.' }, onToggleSave() {} })
+  assert.match(html, /status-pill/)
+  assert.match(html, /tile-save/)
+})
+
+test('a changed tile still has its bookmark', () => {
+  const html = tile({ event: { ...EVENT, status: 'changed', status_note: 'The club posted a change.' }, onToggleSave() {} })
+  assert.match(html, /status-pill/)
+  assert.match(html, /tile-save/)
+})

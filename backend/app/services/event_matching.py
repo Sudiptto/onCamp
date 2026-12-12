@@ -283,6 +283,25 @@ def collect_groups(events: list[EventFacts]) -> list[list[EventFacts]]:
 
 # what the website shows
 
+def card_status(views: list[dict]) -> tuple[str, str | None]:
+    """One status for a combined card (the names are in event_changes.py).
+
+    Cancelled only if every post says so. One club cancelling a shared event is a question, not an answer.
+    """
+    statuses = [view.get("status") or "active" for view in views]
+    if all(status == "cancelled" for status in statuses):
+        wanted = "cancelled"
+    elif any(status in ("cancelled", "needs_confirmation") for status in statuses):
+        wanted = "needs_confirmation"
+    elif "changed" in statuses:
+        wanted = "changed"
+    else:
+        return "active", None
+    # cancelled and needs_confirmation both read from the first post that has a note
+    note = next((view.get("status_note") for view in views if view.get("status") and view.get("status_note")), None)
+    return wanted, note
+
+
 def merge_views(views: list[dict], extra_hosts: list[dict] | None = None) -> dict:
     """Makes one card out of a group. `views` are API event dicts, main one first.
 
@@ -307,6 +326,7 @@ def merge_views(views: list[dict], extra_hosts: list[dict] | None = None) -> dic
     for name in ("event_link", "post_link"):
         card[name] = next((v[name] for v in views if v[name]), None)
     card["free_food"] = any(v["free_food"] for v in views)
+    card["status"], card["status_note"] = card_status(views)
 
     hosts = {}
     for source in [*views, *(extra_hosts or [])]:
