@@ -536,6 +536,8 @@ export default function App() {
               live={live}
               title={live ? 'Upcoming' : viewLabel}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               lockedEvents={user || savedOnly || quick !== 'all' ? [] : (payload?.locked_events ?? [])}
               onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
             />
@@ -553,6 +555,8 @@ export default function App() {
               live={live}
               now={now}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               lockedFood={user ? [] : (payload?.locked_events ?? []).filter((event) => event.free_food)}
               onSignIn={() => openSignIn(UNLOCK_PROMPT)}
             />
@@ -663,6 +667,8 @@ export default function App() {
               lockedCount={lockedCount}
               lockedEvents={savedOnly || user ? [] : (payload?.locked_events ?? []).filter((event) => event.date === selected)}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               onJump={focusDate}
               onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
               onBackToCalendar={backToCalendar}
