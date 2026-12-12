@@ -1,11 +1,14 @@
 import { hostLabel, whenLabel } from '../filters.js'
 import ClubMark from './ClubMark'
 
-export default function EventTile({ event, now, onOpen }) {
+// A bookmark shows when a save handler is passed and the event can be saved (archived ones can't).
+// It sits next to the tile and not inside it, because a button can't hold another button.
+export default function EventTile({ event, now, onOpen, saved = false, onToggleSave }) {
   const when = whenLabel(event, now)
   const soon = when.startsWith('Starting') || when === 'Happening now'
-  return (
-    <button type="button" className="tile" onClick={() => onOpen(event)}>
+  const canSave = Boolean(onToggleSave) && event.id != null
+  const body = (
+    <button type="button" className={canSave ? 'tile has-save' : 'tile'} onClick={() => onOpen(event)}>
       <span className="tile-head">
         <ClubMark name={event.club_name} src={event.club_pfp} />
         <span className="tile-club">
@@ -17,5 +20,20 @@ export default function EventTile({ event, now, onOpen }) {
       <strong className="tile-title">{event.event_name}</strong>
       <span className="tile-where">{event.location || 'Location not specified'}</span>
     </button>
+  )
+  if (!canSave) return body
+  return (
+    <div className="tile-wrap">
+      {body}
+      <button
+        type="button"
+        className={saved ? 'tile-save is-saved' : 'tile-save'}
+        aria-pressed={saved}
+        aria-label={saved ? `Remove ${event.event_name} from saved` : `Save ${event.event_name}`}
+        onClick={() => onToggleSave(event)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+      </button>
+    </div>
   )
 }

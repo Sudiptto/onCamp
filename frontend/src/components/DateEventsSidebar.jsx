@@ -16,6 +16,8 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
   lockedEvents = [],
   onOpen,
   onJump,
+  savedIds,
+  onToggleSave,
   onSignIn,
   onBackToCalendar,
 }, ref) {
@@ -86,7 +88,7 @@ const DateEventsSidebar = forwardRef(function DateEventsSidebar({
       ) : (
         <div className="sidebar-events" ref={listRef}>
           {events.map((event) => (
-            <EventTile key={event.event_id} event={event} now={now} onOpen={onOpen} />
+            <EventTile key={event.event_id} event={event} now={now} onOpen={onOpen} saved={savedIds?.has(event.event_id)} onToggleSave={onToggleSave} />
           ))}
           {lockedNote}
         </div>
