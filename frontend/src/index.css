@@ -1413,3 +1413,40 @@ h1 {
 .tile-locked:hover .tile-lock,
 .tile-locked:focus-visible .tile-lock { background: rgba(255, 253, 248, .75); }
 .locked-more { display: block; width: 100%; min-height: 44px; margin: -2px 0 12px; border: 1px dashed var(--gold-deep); border-radius: 12px; background: transparent; color: var(--purple); font: inherit; font-weight: 700; cursor: pointer; }
+
+
+/* one-tap save on event tiles */
+.tile-wrap { position: relative; }
+.tile.has-save { padding-right: 58px; }
+.tile-save {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--purple);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tile-save svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill 0.15s ease, transform 0.15s ease;
+}
+.tile-save:hover { background: #f6effb; }
+.tile-save:active svg { transform: scale(0.88); }
+.tile-save.is-saved { color: var(--purple-deep); }
+.tile-save.is-saved svg { fill: var(--gold); }
+.tile-save:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .tile-save svg { transition: none; } }

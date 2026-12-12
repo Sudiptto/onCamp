@@ -8,7 +8,7 @@ import LockedEventTile from './LockedEventTile'
 const LOCKED_PER_DAY = 3
 
 // `live` is the normal upcoming view. Archive and Saved skip the "happening today" card.
-export default function HomeView({ events, now, live, title, onOpen, lockedEvents = [], onSignIn }) {
+export default function HomeView({ events, now, live, title, onOpen, lockedEvents = [], onSignIn, savedIds, onToggleSave }) {
   const today = toISODate(now)
   const featured = live ? pickFeatured(events, now) : null
   const featuredNotice = featured ? eventNotice(featured) : null
@@ -54,7 +54,7 @@ export default function HomeView({ events, now, live, title, onOpen, lockedEvent
           {days.map((day) => (
             <div key={day.date} className="home-day">
               <h3>{formatLongDate(day.date)}</h3>
-              {day.events.map((event) => <EventTile key={event.event_id} event={event} now={now} onOpen={onOpen} />)}
+              {day.events.map((event) => <EventTile key={event.event_id} event={event} now={now} onOpen={onOpen} saved={savedIds?.has(event.event_id)} onToggleSave={onToggleSave} />)}
               <LockedDay events={lockedByDate.get(day.date) ?? []} onSignIn={onSignIn} />
             </div>
           ))}

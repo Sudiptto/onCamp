@@ -9,3 +9,14 @@ export function allowCalendarAction(user, click, openSignIn) {
   openSignIn(CALENDAR_SIGN_IN_MESSAGE)
   return false
 }
+
+// registering for an event also needs an account
+export const REGISTER_SIGN_IN_MESSAGE = 'Sign in with Google to register for events.'
+
+// true means go ahead and open the club's form
+export function allowRegisterAction(user, click, openSignIn) {
+  if (user) return true
+  click?.preventDefault()
+  openSignIn(REGISTER_SIGN_IN_MESSAGE)
+  return false
+}

@@ -15,7 +15,7 @@ import SavedEventsPanel from './components/SavedEventsPanel'
 import TabBar from './components/TabBar'
 import { downloadIcsEvents } from './calendar'
 import { isCancelled } from './eventStatus.js'
-import { allowCalendarAction } from './calendarAccess'
+import { allowCalendarAction, allowRegisterAction } from './calendarAccess'
 import { lockedForDate, neighborDates, pillText } from './dateJump'
 import { useAuth } from './context/AuthContext'
 import {
@@ -305,6 +305,11 @@ export default function App() {
     return allowCalendarAction(user, click, openSignIn)
   }
 
+  // gate for the Register links
+  function onRegisterAction(click) {
+    return allowRegisterAction(user, click, openSignIn)
+  }
+
   async function onToggleSave(event) {
     if (!user) {
       openSignIn('Sign in with Google to save this event.')
@@ -532,6 +537,8 @@ export default function App() {
               live={live}
               title={live ? 'Upcoming' : viewLabel}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               lockedEvents={user || savedOnly || quick !== 'all' ? [] : (payload?.locked_events ?? [])}
               onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
             />
@@ -549,6 +556,8 @@ export default function App() {
               live={live}
               now={now}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               lockedFood={user ? [] : (payload?.locked_events ?? []).filter((event) => event.free_food)}
               onSignIn={() => openSignIn(UNLOCK_PROMPT)}
             />
@@ -659,6 +668,8 @@ export default function App() {
               lockedCount={lockedCount}
               lockedEvents={savedOnly || user ? [] : (payload?.locked_events ?? []).filter((event) => event.date === selected)}
               onOpen={setDetail}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
               onJump={focusDate}
               onSignIn={() => openSignIn(LOCKED_EVENT_PROMPT)}
               onBackToCalendar={backToCalendar}
@@ -690,6 +701,7 @@ export default function App() {
           onClose={() => setDetail(null)}
           onToggleSave={onToggleSave}
           onCalendarAction={onCalendarAction}
+          onRegisterAction={onRegisterAction}
           onOpen={setDetail}
         />
       )}

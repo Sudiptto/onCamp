@@ -82,7 +82,7 @@ test('a cancelled event shows the notice and the club\'s post, with nothing to a
   const html = detail({ event: cancelled() })
   assert.match(html, /event-notice is-cancelled/)
   assert.match(html, /href="https:\/\/www\.instagram\.com\/p\/newer\/"/)
-  for (const gone of ['Add to Google Calendar', 'Download .ics', 'Sign up', '>Save<']) {
+  for (const gone of ['Add to Google Calendar', 'Download .ics', 'Register', '>Save<']) {
     assert.ok(!html.includes(gone), gone)
   }
 })

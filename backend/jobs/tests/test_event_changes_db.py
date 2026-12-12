@@ -540,3 +540,27 @@ def test_a_recap_that_mentions_a_move_only_gives_a_notice(app):
     scan(club, [("2", "Thanks for coming to Cultural Night! We moved to a new room for next week.", 60)])
 
     assert Event.query.one().status == "needs_confirmation"
+
+
+def test_an_edited_caption_on_a_cancelled_event_is_left_alone(app):
+    club = add_club(1)
+    announce(club)
+    post_about(club, "Cultural Night is cancelled", post_id="2", start_time=NIGHT, change="cancelled")
+    edited = ANNOUNCE + ", doors open at 5"
+
+    result = scan(club, [("2", "Cultural Night is cancelled", 60), ("1", edited, 0)], extractor=never)
+
+    assert (Event.query.one().status, result["caption_rechecks"]) == ("cancelled", 0)
+
+
+def test_a_cancelled_event_is_not_flagged_when_its_post_goes_missing(app):
+    club = add_club(1)
+    announce(club)
+    post_about(club, "Cultural Night is cancelled", post_id="2", start_time=NIGHT, change="cancelled")
+    page = [("3", "hello", 120), ("0", "an older post", -60)]
+
+    scan(club, page)
+    scan(club, page)
+
+    event = Event.query.one()
+    assert (event.status, event.missed_checks) == ("cancelled", 0)

@@ -57,7 +57,7 @@ function description(event) {
   const notice = eventNotice(event)
   if (notice) lines.push(`Heads up: ${notice.text}`)
   if (event.post_link) lines.push(`Original post: ${event.post_link}`)
-  if (event.event_link) lines.push(`Sign up: ${event.event_link}`)
+  if (event.event_link) lines.push(`Register: ${event.event_link}`)
   return lines.join('\n')
 }
 
