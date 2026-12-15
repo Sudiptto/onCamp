@@ -1,3 +1,4 @@
+import { eventNotice, isCancelled } from './eventStatus.js'
 import { hostsOf } from './filters.js'
 import { safeHttpUrl } from './links.js'
 
@@ -52,6 +53,9 @@ export function calendarWindow(event) {
 function description(event) {
   const lines = [`Hosted by ${hostsOf(event).map((host) => host.club_name).join(', ')}.`]
   if (event.free_food) lines.push('Free food!')
+  // the file outlives the page, so a doubt about the event goes with it
+  const notice = eventNotice(event)
+  if (notice) lines.push(`Heads up: ${notice.text}`)
   if (event.post_link) lines.push(`Original post: ${event.post_link}`)
   if (event.event_link) lines.push(`Register: ${event.event_link}`)
   return lines.join('\n')
@@ -117,7 +121,8 @@ export function buildIcsEvents(events, now = new Date()) {
     'VERSION:2.0',
     'PRODID:-//onCamp//Events//EN',
     'CALSCALE:GREGORIAN',
-    ...events.flatMap((event) => eventIcsLines(event, now)),
+    // nobody wants a cancelled event on their calendar
+    ...events.filter((event) => !isCancelled(event)).flatMap((event) => eventIcsLines(event, now)),
     'END:VCALENDAR',
   ]
   return lines.map(fold).join('\r\n') + '\r\n'

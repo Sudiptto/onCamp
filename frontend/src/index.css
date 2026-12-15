@@ -849,6 +849,56 @@ h1 {
 
 .food-pill.is-large { margin: 0; padding: 5px 14px; font-size: 0.8rem; }
 
+/* Cancelled, changed or unsure. The words carry the meaning, the colour only backs them up. */
+.status-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-pill.is-cancelled { background: #8f2f1f; color: #fff; }
+
+.status-pill.is-check { background: var(--gold); color: var(--purple-deep); }
+
+.status-pill.is-changed { border: 1px solid var(--purple); background: transparent; color: var(--purple); }
+
+.hero .status-pill.is-changed { border-color: var(--gold); color: var(--gold); }
+
+.tile.is-cancelled { border-left-color: #8f2f1f; background: #faf3ef; }
+
+.tile.is-cancelled .tile-title { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.event-notice {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.event-notice a { white-space: nowrap; }
+
+.event-notice.is-cancelled { border-left-color: #8f2f1f; background: #faf0eb; }
+
+.event-notice.is-check { border-left-color: var(--gold-deep); background: #fbf4df; }
+
+.event-notice.is-changed { border-left-color: var(--purple); background: #f6effb; }
+
+.status-text.is-cancelled { color: #8f2f1f; }
+
+.status-text.is-check { color: var(--gold-deep); }
+
+.status-text.is-changed { color: var(--purple); }
+
+.day-chip.is-cancelled { opacity: 0.6; text-decoration: line-through; }
+
 .food-banner { margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; background: var(--purple); color: #fffaf2; }
 
 .food-banner strong { color: var(--gold); }

@@ -1,5 +1,6 @@
 import { formatLongDate } from '../dates'
 import { downloadIcsEvents } from '../calendar'
+import { eventNotice } from '../eventStatus.js'
 import { hostLabel, sortEvents } from '../filters.js'
 
 export default function SavedEventsPanel({ events, loading, error, onOpen, onViewAll }) {
@@ -31,14 +32,20 @@ export default function SavedEventsPanel({ events, loading, error, onOpen, onVie
       )}
       {preview.length > 0 && (
         <ul className="saved-panel-list">
-          {preview.map((event) => (
-            <li key={event.event_id}>
-              <button type="button" className="saved-panel-event" onClick={() => onOpen(event)}>
-                <strong>{event.event_name}</strong>
-                <span>{formatLongDate(event.date)} · {hostLabel(event)}</span>
-              </button>
-            </li>
-          ))}
+          {preview.map((event) => {
+            const notice = eventNotice(event)
+            return (
+              <li key={event.event_id}>
+                <button type="button" className="saved-panel-event" onClick={() => onOpen(event)}>
+                  <strong>{event.event_name}</strong>
+                  <span>
+                    {formatLongDate(event.date)} · {hostLabel(event)}
+                    {notice && <> · <b className={`status-text is-${notice.tone}`}>{notice.label}</b></>}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
