@@ -7,6 +7,7 @@ import ClubDirectory from './components/ClubDirectory'
 import ClubsView from './components/ClubsView'
 import DateEventsSidebar from './components/DateEventsSidebar'
 import EventDetail from './components/EventDetail'
+import FoodTodayPopup from './components/FoodTodayPopup'
 import FoodView from './components/FoodView'
 import SignupNudge, { useSignupNudge } from './components/SignupNudge'
 import HomeView from './components/HomeView'
@@ -26,6 +27,7 @@ import {
   sortEvents,
   summarizeClubs,
 } from './filters.js'
+import { foodThisWeek, foodToday, hookCopy, markShownToday, shownToday, weekCopy, weekQualifies } from './foodToday'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
@@ -94,6 +96,22 @@ export default function App() {
   }, [])
   const [authFormOpen, setAuthFormOpen] = useState(false)
   const [authPrompt, setAuthPrompt] = useState('')
+
+  // Two free-food pop-ups for signed-out visitors, each once per day. On Home: "Free food at 5 PM, but you
+  // find out at 7 PM", after the first events load (so the times come from today's real free food).
+  // On the Food tab: the weekly count (further down, with the tab effect).
+  const [foodPopup, setFoodPopup] = useState(null)
+  const foodChecked = useRef(false)
+  useEffect(() => {
+    if (foodChecked.current || authLoading || loading || !payload) return
+    foodChecked.current = true
+    if (user || tab !== 'home' || shownToday(today, 'hook')) return
+    markShownToday(today, 'hook')
+    setFoodPopup(hookCopy(foodToday(payload.events, payload.locked_events ?? [], now)))
+  }, [authLoading, loading, payload, user, tab, today, now])
+  useEffect(() => {
+    if (user) setFoodPopup(null)
+  }, [user])
 
   function openSignIn(message = '') {
     setAuthPrompt(message)
@@ -230,10 +248,27 @@ export default function App() {
 
   const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  // Opening the Food tab while free food is locked is the best moment to ask.
+  // Opening the Food tab is the best moment to ask. First choice is the weekly count pop-up (more than 2
+  // free food events this week, once a day). Otherwise the older "more free food is hiding" nudge, so
+  // nobody gets both. Leaving Home closes the Home pop-up.
+  const weekChecked = useRef(false)
   useEffect(() => {
-    if (tab === 'food' && payload?.locked_free_food) nudge.trigger('food')
-  }, [tab, payload, nudge.trigger])
+    if (tab === 'home') return
+    setFoodPopup(null)
+  }, [tab])
+  useEffect(() => {
+    if (tab !== 'food') return
+    if (!user && !authLoading && payload && !weekChecked.current && !shownToday(today, 'week')) {
+      const week = foodThisWeek(payload.events, payload.locked_events ?? [], now)
+      if (weekQualifies(week)) {
+        weekChecked.current = true
+        markShownToday(today, 'week')
+        setFoodPopup(weekCopy(week))
+        return
+      }
+    }
+    if (!weekChecked.current && payload?.locked_free_food) nudge.trigger('food')
+  }, [tab, payload, user, authLoading, today, now, nudge.trigger])
 
   function pickDate(iso) {
     focusDate(iso)
@@ -705,7 +740,14 @@ export default function App() {
         />
       )}
       {authFormOpen && <AuthForm message={authPrompt} onClose={() => setAuthFormOpen(false)} />}
-      {nudge.active && !authFormOpen && !detail && (
+      {foodPopup && !authFormOpen && !detail && (
+        <FoodTodayPopup
+          copy={foodPopup}
+          onSignIn={() => { setFoodPopup(null); openSignIn('Sign in with Google to save events and add them to your calendar.') }}
+          onDismiss={() => setFoodPopup(null)}
+        />
+      )}
+      {nudge.active && !foodPopup && !authFormOpen && !detail && (
         <SignupNudge id={nudge.active} onSignIn={() => openSignIn(UNLOCK_PROMPT)} onDismiss={nudge.dismiss} />
       )}
     </div>
