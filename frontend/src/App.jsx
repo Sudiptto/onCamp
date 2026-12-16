@@ -8,6 +8,7 @@ import ClubsView from './components/ClubsView'
 import DateEventsSidebar from './components/DateEventsSidebar'
 import EventDetail from './components/EventDetail'
 import FoodTodayPopup from './components/FoodTodayPopup'
+import RecentSignInsPill from './components/RecentSignInsPill'
 import FoodView from './components/FoodView'
 import SignupNudge, { useSignupNudge } from './components/SignupNudge'
 import HomeView from './components/HomeView'
@@ -28,6 +29,7 @@ import {
   summarizeClubs,
 } from './filters.js'
 import { foodThisWeek, foodToday, hookCopy, markShownToday, shownToday, weekCopy, weekQualifies } from './foodToday'
+import { markRecentShown, recentSignInsText, recentShownToday } from './recentSignIns'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
@@ -96,6 +98,17 @@ export default function App() {
   }, [])
   const [authFormOpen, setAuthFormOpen] = useState(false)
   const [authPrompt, setAuthPrompt] = useState('')
+
+  // Light "80+ people signed in recently" pill for signed-out visitors, once per day.
+  const [recentPill, setRecentPill] = useState('')
+  const recentPillChecked = useRef(false)
+  useEffect(() => {
+    if (recentPillChecked.current || authLoading || !stats) return
+    recentPillChecked.current = true
+    if (user || !stats.users_recently || recentShownToday(today)) return
+    markRecentShown(today)
+    setRecentPill(recentSignInsText(stats.users_recently, formatCount))
+  }, [authLoading, stats, user, today])
 
   // Two free-food pop-ups for signed-out visitors, each once per day. On Home: "Free food at 5 PM, but you
   // find out at 7 PM", after the first events load (so the times come from today's real free food).
@@ -450,6 +463,7 @@ export default function App() {
             <AccountMenu onSignIn={() => openSignIn()} />
           </div>
         </div>
+        {recentPill && <RecentSignInsPill text={recentPill} onDone={() => setRecentPill('')} />}
       </header>
 
       <TabBar active={tab} onChange={setTab} />

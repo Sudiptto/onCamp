@@ -100,7 +100,7 @@ def test_team_and_test_accounts_can_be_excluded(app, client):
 def test_stats_never_expose_exact_counts_or_user_data(client):
     add_users(120)
     body = client.get("/api/stats").get_json()
-    assert set(body) == {"users_milestone", "clubs", "upcoming_events"}
+    assert set(body) == {"users_milestone", "users_recently", "clubs", "upcoming_events"}
     assert "user0@example.com" not in str(body)
 
 
@@ -169,3 +169,48 @@ def test_database_failure_keeps_showing_the_last_good_numbers(client, monkeypatc
 
 def test_stats_work_without_signing_in(client):
     assert client.get("/api/stats").status_code == 200
+
+
+def test_recent_milestone_rounds_down_and_hides_tiny_numbers():
+    assert stats.recent_milestone(9) is None
+    assert stats.recent_milestone(10) == 10
+    assert stats.recent_milestone(47) == 40
+    assert stats.recent_milestone(99) == 90
+    assert stats.recent_milestone(100) == 100
+    assert stats.recent_milestone(249) == 240
+
+
+def add_users_days_ago(count, days, start):
+    users = [make_user(i) for i in range(start, start + count)]
+    for user in users:
+        user.last_login_at = datetime.now(timezone.utc) - timedelta(days=days)
+    db.session.add_all(users)
+    db.session.commit()
+
+
+def recently(client):
+    return client.get("/api/stats").get_json()["users_recently"]
+
+
+def test_recently_uses_a_week_when_that_already_reaches_the_target(client):
+    add_users_days_ago(55, 3, 0)
+    add_users_days_ago(40, 20, 100)  # older sign-ins are not needed, so they are left out
+    assert recently(client) == 50
+
+
+def test_recently_widens_to_two_weeks_when_a_week_is_too_low(client):
+    add_users_days_ago(20, 3, 0)
+    add_users_days_ago(40, 10, 100)  # 20 in 7 days, 60 in 14 days
+    assert recently(client) == 60
+
+
+def test_recently_widens_to_a_month_but_no_further(client):
+    add_users_days_ago(10, 3, 0)
+    add_users_days_ago(15, 25, 100)
+    add_users_days_ago(100, 60, 200)  # older than a month never counts
+    assert recently(client) == 20  # 25 within 30 days, rounded down
+
+
+def test_recently_hidden_when_only_a_few_people(client):
+    add_users(4)
+    assert client.get("/api/stats").get_json()["users_recently"] is None
