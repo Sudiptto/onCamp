@@ -8,6 +8,7 @@ import ClubsView from './components/ClubsView'
 import DateEventsSidebar from './components/DateEventsSidebar'
 import EventDetail from './components/EventDetail'
 import FoodTodayPopup from './components/FoodTodayPopup'
+import RecentSignInsBanner from './components/RecentSignInsBanner'
 import RecentSignInsPill from './components/RecentSignInsPill'
 import FoodView from './components/FoodView'
 import SignupNudge, { useSignupNudge } from './components/SignupNudge'
@@ -29,7 +30,9 @@ import {
   summarizeClubs,
 } from './filters.js'
 import { foodThisWeek, foodToday, hookCopy, markShownToday, shownToday, weekCopy, weekQualifies } from './foodToday'
-import { markRecentShown, recentSignInsText, recentShownToday } from './recentSignIns'
+import {
+  markRecentBannerShown, markRecentShown, recentBannerShownToday, recentShownThisVisit, recentSignInsText,
+} from './recentSignIns'
 import { listSaved, toggleSaved } from './savedEvents'
 import {
   closestDate,
@@ -99,16 +102,41 @@ export default function App() {
   const [authFormOpen, setAuthFormOpen] = useState(false)
   const [authPrompt, setAuthPrompt] = useState('')
 
-  // Light "80+ people signed in recently" pill for signed-out visitors, once per day.
+  // "People signed in recently" pill, signed-out only, once per visit
   const [recentPill, setRecentPill] = useState('')
   const recentPillChecked = useRef(false)
   useEffect(() => {
     if (recentPillChecked.current || authLoading || !stats) return
     recentPillChecked.current = true
-    if (user || !stats.users_recently || recentShownToday(today)) return
-    markRecentShown(today)
+    if (user || !stats.users_recently || recentShownThisVisit()) return
+    markRecentShown()
     setRecentPill(recentSignInsText(stats.users_recently, formatCount))
-  }, [authLoading, stats, user, today])
+  }, [authLoading, stats, user])
+
+  // Scrolled past the header while the pill is up: show the same text as a banner, once a day
+  const [recentBanner, setRecentBanner] = useState('')
+  const mastheadRef = useRef(null)
+  useEffect(() => {
+    if (!recentPill || !mastheadRef.current || recentBannerShownToday(today)) return undefined
+    const watcher = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) return
+      markRecentBannerShown(today)
+      setRecentBanner(recentPill)
+      watcher.disconnect()
+    })
+    watcher.observe(mastheadRef.current)
+    return () => watcher.disconnect()
+  }, [recentPill, today])
+
+  // Back at the top the pill is visible again, so drop the banner
+  useEffect(() => {
+    if (!recentBanner || !mastheadRef.current) return undefined
+    const watcher = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setRecentBanner('')
+    })
+    watcher.observe(mastheadRef.current)
+    return () => watcher.disconnect()
+  }, [recentBanner])
 
   // Two free-food pop-ups for signed-out visitors, each once per day. On Home: "Free food at 5 PM, but you
   // find out at 7 PM", after the first events load (so the times come from today's real free food).
@@ -441,7 +469,7 @@ export default function App() {
 
   return (
     <div className="page">
-      <header className="masthead">
+      <header className="masthead" ref={mastheadRef}>
         <div className="masthead-inner">
           <p className="eyebrow">Hunter College</p>
           <h1>onCamp</h1>
@@ -754,6 +782,9 @@ export default function App() {
         />
       )}
       {authFormOpen && <AuthForm message={authPrompt} onClose={() => setAuthFormOpen(false)} />}
+      {recentBanner && !authFormOpen && !detail && (
+        <RecentSignInsBanner text={recentBanner} onDone={() => setRecentBanner('')} />
+      )}
       {foodPopup && !authFormOpen && !detail && (
         <FoodTodayPopup
           copy={foodPopup}

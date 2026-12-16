@@ -1349,11 +1349,10 @@ h1 {
 .signup-nudge .eyebrow { margin: 0; color: var(--purple); }
 .signup-nudge-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .signup-nudge-later { min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; padding: 0 .5rem; }
-/* The "people signed in recently" pill. It sits on the gold line under the header: centered on phones and tablets,
-   lined up with the page content on wide screens. Fades in, holds, then fades out (6s, same as PILL_MS). */
+/* Pill on the gold line. 8s total: 0.5s wait, then 7.5s on screen (PILL_MS) */
 .masthead {
   position: relative;
-  z-index: 11; /* above the sticky tab bar, or the bar covers half the pill */
+  z-index: 11; /* above the sticky tab bar */
 }
 
 .recent-pill {
@@ -1377,7 +1376,8 @@ h1 {
   pointer-events: none;
   --pill-x: -50%;
   translate: var(--pill-x) 0;
-  animation: pill-life 6s ease-in-out forwards;
+  opacity: 0;
+  animation: pill-life 8s ease-in-out both;
 }
 
 @media (min-width: 861px) {
@@ -1397,15 +1397,74 @@ h1 {
 }
 
 @keyframes pill-life {
-  0% { opacity: 0; translate: var(--pill-x) -6px; }
-  8%, 88% { opacity: 1; translate: var(--pill-x) 0; }
+  0%, 6.25% { opacity: 0; translate: var(--pill-x) -6px; }
+  12.5%, 92% { opacity: 1; translate: var(--pill-x) 0; }
   100% { opacity: 0; translate: var(--pill-x) -6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recent-pill { animation: pill-fade 6s linear forwards; }
+  .recent-pill { animation: pill-fade 8s linear both; }
   @keyframes pill-fade {
-    0%, 90% { opacity: 1; }
+    0%, 6.2% { opacity: 0; }
+    6.3%, 92% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}
+
+/* Dark so it does not blend into white event cards. 3.5s (BANNER_MS) */
+.recent-banner {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 12; /* above the tab bar, below sheets and sign-in */
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.55rem 1.1rem;
+  border: 3px solid var(--paper);
+  border-radius: 999px;
+  background: var(--purple-deep);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: 0 0.2rem 0.35rem rgba(20, 8, 28, 0.35), 0 0.8rem 1.2rem -0.1rem rgba(20, 8, 28, 0.45);
+  pointer-events: none;
+  --banner-x: -50%;
+  translate: var(--banner-x) 0;
+  animation: recent-banner-life 3.5s ease-out both;
+}
+
+.recent-banner::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+@media (min-width: 861px) {
+  .recent-banner {
+    --banner-x: 0px;
+    top: 4.6rem; /* under the tab bar */
+    left: auto;
+    right: max(20px, calc((100vw - 1120px) / 2 + 20px));
+  }
+}
+
+@keyframes recent-banner-life {
+  0% { opacity: 0; translate: var(--banner-x) -10px; scale: 0.96; }
+  10%, 85% { opacity: 1; translate: var(--banner-x) 0; scale: 1; }
+  100% { opacity: 0; translate: var(--banner-x) -6px; scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-banner { animation: recent-banner-fade 3.5s linear both; }
+  @keyframes recent-banner-fade {
+    0%, 85% { opacity: 1; }
     100% { opacity: 0; }
   }
 }
