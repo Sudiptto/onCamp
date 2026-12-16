@@ -1344,10 +1344,72 @@ h1 {
 
 .signup-nudge { position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 60; width: min(calc(100% - 2rem), 22rem); padding: 1.1rem 1.2rem; border-radius: 1rem; border-top: 4px solid var(--gold); background: #fff; color: var(--ink); box-shadow: 0 .75rem 2.5rem rgba(36, 20, 39, .28); animation: nudge-in .25s ease-out; }
 .signup-nudge h2 { margin: .2rem 0 .4rem; font-size: 1.1rem; }
+.food-today h2 { text-wrap: balance; }
 .signup-nudge p { margin: 0 0 .9rem; }
 .signup-nudge .eyebrow { margin: 0; color: var(--purple); }
 .signup-nudge-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .signup-nudge-later { min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; padding: 0 .5rem; }
+/* The "people signed in recently" pill. It sits on the gold line under the header: centered on phones and tablets,
+   lined up with the page content on wide screens. Fades in, holds, then fades out (6s, same as PILL_MS). */
+.masthead {
+  position: relative;
+  z-index: 11; /* above the sticky tab bar, or the bar covers half the pill */
+}
+
+.recent-pill {
+  position: absolute;
+  left: 50%;
+  bottom: -1.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.45rem 1rem;
+  border: 3px solid var(--paper);
+  border-radius: 999px;
+  background: var(--purple-deep);
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  box-shadow: 0 0.2rem 0.35rem rgba(20, 8, 28, 0.35), 0 0.8rem 1.2rem -0.1rem rgba(20, 8, 28, 0.45);
+  pointer-events: none;
+  --pill-x: -50%;
+  translate: var(--pill-x) 0;
+  animation: pill-life 6s ease-in-out forwards;
+}
+
+@media (min-width: 861px) {
+  .recent-pill {
+    --pill-x: 0px;
+    left: max(20px, calc((100vw - 1120px) / 2 + 20px));
+  }
+}
+
+.recent-pill::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+@keyframes pill-life {
+  0% { opacity: 0; translate: var(--pill-x) -6px; }
+  8%, 88% { opacity: 1; translate: var(--pill-x) 0; }
+  100% { opacity: 0; translate: var(--pill-x) -6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-pill { animation: pill-fade 6s linear forwards; }
+  @keyframes pill-fade {
+    0%, 90% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}
+
 @keyframes nudge-in { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .signup-nudge { animation: none; } }
 @media (max-width: 720px) { .signup-nudge { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
