@@ -1,13 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { PILL_MS } from '../recentSignIns'
 
-// A small pill at the top that fades itself out. Never blocks the page or takes focus.
 export default function RecentSignInsPill({ text, onDone }) {
+  // ref, so a new onDone on each render does not restart the timer
+  const done = useRef(onDone)
+  done.current = onDone
+
   useEffect(() => {
-    const timer = window.setTimeout(onDone, PILL_MS)
+    const timer = window.setTimeout(() => done.current(), PILL_MS)
     return () => window.clearTimeout(timer)
-  }, [onDone])
+  }, [])
 
   return <p className="recent-pill" role="status">{text}</p>
 }
