@@ -98,7 +98,7 @@ hardcode keys in source files.
 
 | Variable | Description |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string using `postgresql+psycopg2://`; required in production |
+| `DATABASE_URL` | PostgreSQL connection string using `postgresql+psycopg2://`; required in production. Production uses Supabase's transaction pooler (port `6543`) with `?sslmode=require` |
 | `HIKERAPI_ACCESS_KEY` | HikerAPI key for Instagram data |
 | `HIKER_BASE_URL` | `https://api.instagrapi.com` |
 | `HIKER_FOLLOWING_ENDPOINT` | Current cursor-based following route: `/gql/user/following/chunk` |
@@ -120,7 +120,7 @@ hardcode keys in source files.
 | `CLOUDFLARE_PROXY_CIDRS` | Cloudflare's IP ranges, comma-separated. Only set once traffic goes through Cloudflare |
 | `ORIGIN_AUTH_SECRET` | Long random value that Cloudflare sends as `X-Origin-Auth`. When set, requests without it get 403 (except `/api/health`) |
 | `EVENTS_CACHE_SECONDS` | Seconds to reuse an events query result per worker, defaults to `30`; `0` turns it off |
-| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Postgres connections per worker, default `4` / `2`. A Burstable B1ms allows 35 user connections in total |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Postgres connections per worker, default `4` / `2`. Supabase's free plan allows 200 pooler clients, which share 15 database connections |
 | `GUNICORN_WORKERS` | Worker processes per replica, defaults to `2`. Each one adds memory and up to 6 database connections |
 
 The backend loads the root `.env` before reading its database and other
@@ -128,6 +128,20 @@ configuration. If `DATABASE_URL` is unset, development uses local SQLite;
 production fails to start. Production does not create database tables on startup.
 The Docker image includes the psycopg2 driver, so use the
 `postgresql+psycopg2://` URL scheme and require TLS for production PostgreSQL.
+
+### Production database
+
+Production uses Supabase Postgres (free plan, 500 MB). The website and jobs stay on Azure.
+Flask connects directly with SQLAlchemy, so keep the Supabase Data API turned off. Supabase
+Auth is not used.
+
+`DATABASE_URL` is set in two places, and both must change together: the Container App
+secret `database-url` (restart the app afterwards) and the Key Vault secret
+`oncamp-jobs-database-url` used by the Function App.
+
+The free plan has no automatic backups. Make one about once a month with `pg_dump`
+version 17 or newer, using the session pooler (port `5432`). Backups contain user emails, so
+never commit them.
 
 ### Same-origin container deployment
 
