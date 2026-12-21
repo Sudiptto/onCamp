@@ -16,7 +16,7 @@ DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
 def _configure_db_pool(app: Flask) -> None:
     # SQLAlchemy's default pool is 5 + 10 overflow = up to 15 connections per worker process.
-    # 2 workers x 2 replicas would be 60, but a Burstable B1ms Postgres only allows 35 user
+    # 2 workers x 2 replicas would be 60, but Supabase's free pooler shares only 15 database
     # connections, and the scheduled jobs need some too. Each worker has 4 threads, so 4 + 2
     # is plenty. Only applies to Postgres: SQLite's pools don't take these arguments.
     if not app.config.get("SQLALCHEMY_DATABASE_URI", "").startswith("postgresql"):
@@ -24,7 +24,7 @@ def _configure_db_pool(app: Flask) -> None:
     defaults = {
         "pool_size": app.config["DB_POOL_SIZE"],
         "max_overflow": app.config["DB_MAX_OVERFLOW"],
-        # Azure closes idle connections; check before use instead of failing a request.
+        # The database can close idle connections; check before use instead of failing a request.
         "pool_pre_ping": True,
         "pool_recycle": 1800,
     }

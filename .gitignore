@@ -29,3 +29,6 @@ Thumbs.db
 
 # Local deployment helper
 /deploy-backend.ps1
+
+# Database backups (contain user emails)
+*.dump
