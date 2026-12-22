@@ -3,12 +3,16 @@ from tests.helpers import fake_google
 
 def test_frontend_and_api_share_origin(client, app, tmp_path, monkeypatch):
     (tmp_path / "index.html").write_text("<html>onCamp</html>", encoding="utf-8")
+    (tmp_path / "logo.svg").write_text("<svg></svg>", encoding="utf-8")
     assets = tmp_path / "assets"
     assets.mkdir()
     (assets / "app.js").write_text("console.log('onCamp')", encoding="utf-8")
     app.config["FRONTEND_DIST_DIR"] = str(tmp_path)
 
     assert b"onCamp" in client.get("/").data
+    logo = client.get("/logo.svg")
+    assert logo.status_code == 200
+    assert logo.mimetype == "image/svg+xml"
     asset = client.get("/assets/app.js")
     assert asset.status_code == 200
     assert "max-age=31536000" in asset.headers["Cache-Control"]

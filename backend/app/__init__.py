@@ -108,6 +108,10 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     def frontend_index():
         return send_from_directory(app.config["FRONTEND_DIST_DIR"], "index.html")
 
+    @app.get("/logo.svg")
+    def frontend_logo():
+        return send_from_directory(app.config["FRONTEND_DIST_DIR"], "logo.svg")
+
     @app.get("/assets/<path:filename>")
     def frontend_assets(filename):
         # Vite puts a content hash in every asset name, so a file never changes under the same
