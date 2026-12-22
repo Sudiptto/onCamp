@@ -472,7 +472,10 @@ export default function App() {
       <header className="masthead" ref={mastheadRef}>
         <div className="masthead-inner">
           <p className="eyebrow">Hunter College</p>
-          <h1>onCamp</h1>
+          <div className="brand">
+            <img src="/logo.svg" alt="" width="72" height="72" />
+            <h1>onCamp</h1>
+          </div>
           <p className="lede"><strong>Where Campus Happens</strong></p>
           {stats && (
             <ul className="site-stats" aria-label="onCamp at a glance">

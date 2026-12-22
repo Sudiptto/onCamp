@@ -1,12 +1,25 @@
 # onCamp
 
-College students miss events constantly — not because they don't care, but because club announcements are buried in Instagram posts nobody sees in time. onCamp fixes that.
+[onCamp.app](https://oncamp.app) is a modular campus-events platform designed for colleges. It currently serves Hunter College, helping students find campus events, club activities, and free food in one place.
 
-It automatically discovers student clubs at Hunter College by traversing public Instagram following graphs, scans their recent posts for upcoming events and free food, and surfaces everything into a single clean calendar. No manual curation, no sign-ups required from clubs — it just works in the background.
+## Purpose
+
+Club announcements are easy to miss when they are scattered across social media. onCamp collects public club event information, organizes it into a searchable calendar, and highlights free food so students can see what is happening around campus. It is being built as a modular platform that can be configured for different colleges; the current deployment and event data are for Hunter College. Clubs can keep using their existing channels; onCamp provides students with a central place to discover their events.
+
+## General architecture
+
+- **Frontend:** A React application built with Vite. In production, the frontend is served alongside the API from the Azure Container Apps deployment.
+- **API:** A Flask application provides event, club, and account endpoints. SQLAlchemy connects it to the production PostgreSQL database.
+- **Database:** Supabase hosts PostgreSQL for persistent club, event, and application data. The app connects directly to Postgres; Supabase Auth and the Supabase Data API are not used.
+- **Azure hosting and automation:** Azure Container Apps runs the web application. Azure Functions runs scheduled club discovery and activity/event collection jobs; Azure Blob Storage keeps the discovery cache.
+- **Data flow:** Background jobs collect public club information and event posts, classify and extract event details, then save them to PostgreSQL. The frontend requests this data from the Flask API and displays it in the campus calendar.
+- **Sign-in:** Google provides the sign-in credential; the API verifies it and maintains the app's own session.
+
+The sections below cover local setup, production configuration, and the scheduled jobs in more detail.
 
 ## Key goals
 
-- Build a fully automated discovery pipeline that finds active Hunter clubs from a single seed Instagram account
+- Build a modular discovery pipeline that can find active clubs at different colleges; Hunter College is the current deployment
 - Scan club posts daily, detect events and free food mentions using AI, and extract structured info (date, time, location)
 - Present everything in a simple UI students can actually use — upcoming events, what has food, what's happening this week
 - Keep infrastructure costs under $5/month and design it to scale to other colleges with minimal changes

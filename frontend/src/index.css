@@ -67,6 +67,19 @@ a {
   color: var(--gold);
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.brand img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+}
+
 h1 {
   margin: 0;
   font-family: Fraunces, Georgia, serif;
@@ -1199,6 +1212,15 @@ h1 {
 @media (max-width: 600px) {
   .masthead-inner {
     padding: 20px 16px 16px;
+  }
+
+  .brand {
+    gap: 12px;
+  }
+
+  .brand img {
+    width: 48px;
+    height: 48px;
   }
 
   h1 {
