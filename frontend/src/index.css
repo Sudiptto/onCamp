@@ -891,6 +891,8 @@ h1 {
 
 .event-notice.is-changed { border-left-color: var(--purple); background: #f6effb; }
 
+.verify-note { margin: 8px 0; color: var(--muted); font-size: 0.85rem; }
+
 .status-text.is-cancelled { color: #8f2f1f; }
 
 .status-text.is-check { color: var(--gold-deep); }
