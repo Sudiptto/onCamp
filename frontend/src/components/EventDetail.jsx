@@ -71,6 +71,11 @@ export default function EventDetail({ event, now, saved, related, onClose, onTog
             <dd>{event.location || 'Location not specified'}<span>Hunter College</span></dd>
           </div>
         </dl>
+        {!cancelled && (
+          <p className="verify-note">
+            Plans can change last minute. Verify with {hosts.length > 1 ? 'the clubs\' Instagram pages' : 'the club\'s Instagram page'} before you go.
+          </p>
+        )}
 
         {posts.length === 0 && safeHttpUrl(event.post_link) && (
           <p className="post-source">

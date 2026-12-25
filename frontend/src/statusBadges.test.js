@@ -99,6 +99,22 @@ test('an event that may have changed keeps its buttons and shows the notice', ()
   assert.ok(html.includes('Add to Google Calendar') && html.includes('Download .ics'))
 })
 
+test('every event that is still on says to verify with Instagram, a cancelled one does not', () => {
+  for (const status of ['active', 'changed', 'needs_confirmation']) {
+    assert.match(detail({ event: event({ status }) }), /Plans can change last minute\. Verify with the club&#x27;s Instagram page/)
+  }
+  assert.ok(!detail({ event: cancelled() }).includes('Plans can change'))
+})
+
+test('a change shows the old and new details and links the post that said so', () => {
+  const html = detail({ event: event({
+    status: 'changed',
+    status_note: 'This event has changed. Date: Fri, Dec 4 → Sat, Dec 5. Location: HW 416 → HN 118. https://www.instagram.com/p/newer/',
+  }) })
+  assert.match(html, /This event has changed\. Date: Fri, Dec 4 → Sat, Dec 5\. Location: HW 416 → HN 118\./)
+  assert.match(html, /href="https:\/\/www\.instagram\.com\/p\/newer\/"/)
+})
+
 test('the saved panel names the status next to the date', () => {
   const html = renderToStaticMarkup(React.createElement(SavedEventsPanel, {
     events: [cancelled()],

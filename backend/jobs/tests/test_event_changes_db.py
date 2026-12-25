@@ -215,7 +215,11 @@ def test_a_change_to_one_post_in_a_group_flags_the_whole_group(app):
 
     post_about(second, "Cultural Night is cancelled", post_id="9", start_time=NIGHT, change="cancelled")
 
-    assert {event.status for event in Event.query} == {"needs_confirmation"}
+    # the club that posted it cancels its own row, the site shows one card that asks people to check
+    assert {event.club_id: event.status for event in Event.query} == {
+        first.id: "needs_confirmation", second.id: "cancelled",
+    }
+    assert [card["status"] for card in get_calendar_events(now=NOW)] == ["needs_confirmation"]
 
 
 # moves
@@ -394,7 +398,7 @@ def test_a_new_announcement_turns_a_cancellation_into_a_question(app):
     post_about(club, "Cultural Night is cancelled", post_id="2", start_time=NIGHT, change="cancelled")
     assert Event.query.one().status == "cancelled"
 
-    result = post_about(club, "Cultural Night is back on at HW 416!", post_id="3", is_event=True,
+    result = post_about(club, "Cultural Night at HW 416, see you there!", post_id="3", is_event=True,
                         start_time=NIGHT, location="HW 416")
 
     assert (Event.query.one().status, result["duplicate_events"]) == ("needs_confirmation", 1)

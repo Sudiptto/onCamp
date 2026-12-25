@@ -47,6 +47,7 @@ from app.services.event_changes import (
     NEEDS_CONFIRMATION,
     ChangePlan,
     apply_plan,
+    bring_back,
     caption_fingerprint,
     change_mode,
     change_words,
@@ -54,9 +55,12 @@ from app.services.event_changes import (
     clear_missing_flag,
     edit_changes,
     missing_plan,
+    one_card,
     pick_targets,
     plan_change,
     reinstate,
+    says_back_on,
+    says_food_gone,
 )
 from app.services.event_dedupe import fill_missing_fields, titles_match
 from app.services.event_matching import EventFacts, conflict, partners, times_conflict
@@ -307,6 +311,8 @@ def _with_group(events: list[Event]) -> list[Event]:
 def _can_move(event: Event, start_time: datetime, local_now: datetime) -> bool:
     # An event can't be moved into the past. It also can't land on a day where this club already has the same title,
     # that would break uq_events_club_title_day.
+    if start_time.time() == datetime.min.time() and event.start_time:
+        start_time = datetime.combine(start_time.date(), event.start_time.time())
     if event_has_passed(start_time, None, local_now):
         return False
     same_day = Event.same_day_events(event.club_id, start_time)
@@ -314,13 +320,18 @@ def _can_move(event: Event, start_time: datetime, local_now: datetime) -> bool:
 
 
 def _run_plan(plan, club, post_url, local_now, mode, counts, why) -> None:
-    if plan.status == CHANGED and plan.start_time and not _can_move(plan.targets[0], plan.start_time, local_now):
+    if plan.status == CHANGED and plan.start_time and not all(
+        _can_move(event, plan.start_time, local_now) for event in plan.targets
+    ):
         plan = replace(plan, status=NEEDS_CONFIRMATION)
     if mode != "live":
         names = ", ".join(event.title for event in plan.targets)
-        logger.info("Event change (%s) for @%s: %s -> %s (%s)", mode, club.instagram_handle, names, plan.status, why)
+        logger.info(
+            "Event change (%s) for @%s: %s -> %s, start %s, location %s, food gone %s (%s)",
+            mode, club.instagram_handle, names, plan.status, plan.start_time, plan.location, plan.food_gone, why,
+        )
         return
-    counts[plan.status] += apply_plan(plan, post_url)
+    counts[plan.status] += apply_plan(plan, post_url, club.id)
 
 
 def _handle_change(club, post, details, live, local_now, mode, counts) -> bool:
@@ -331,8 +342,9 @@ def _handle_change(club, post, details, live, local_now, mode, counts) -> bool:
     """
     ai_change = details.get("change") or "none"
     words = change_words(post["caption"])
-    if ai_change == "none" and words is None:
-        return False
+    if ai_change == "none":
+        if _handle_small_news(club, post, details, live, local_now, mode, counts) or words is None:
+            return False
     # only a cancellation names the original date, a reschedule names the new one
     day = details["start_time"].date() if ai_change == "cancelled" and details.get("start_time") else None
     # a reschedule can bring a cancelled event back, anything else leaves it alone
@@ -346,6 +358,27 @@ def _handle_change(club, post, details, live, local_now, mode, counts) -> bool:
         return False
     _run_plan(plan, club, post["post_url"], local_now, mode, counts, f"post {post['post_id']}")
     return ai_change != "none" and mode == "live"
+
+
+def _handle_small_news(club, post, details, live, local_now, mode, counts) -> bool:
+    """"It's back on" and "we ran out of pizza". Both are plain in words, and the post still gets read as normal.
+    True if it was one of those, so "ignore our cancelled post, it's back on" isn't also read as a cancellation."""
+    caption = post["caption"]
+    back_on = says_back_on(caption)
+    if not back_on and not (says_food_gone(caption) and not details.get("has_free_food")):
+        return False
+    targets = _with_group(pick_targets(live, details.get("title"), caption))
+    if not one_card(targets):
+        return False
+    if back_on and any(event.status == CANCELLED for event in targets):
+        if mode == "live":
+            bring_back(targets, club.id, post["post_url"])
+        return True
+    if not back_on and any(event.is_free_food for event in targets):
+        plan = ChangePlan(CHANGED, targets, food_gone=True)
+        _run_plan(plan, club, post["post_url"], local_now, mode, counts, "food gone")
+        return True
+    return False
 
 
 def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, mode, counts) -> None:
@@ -376,6 +409,7 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
             continue
 
         event.missed_checks = 0
+        event.posted_at = event.posted_at or _naive_utc(post["taken_at"])
         if mode == "live":
             clear_missing_flag(event)
         fingerprint = caption_fingerprint(post["caption"])
@@ -406,8 +440,12 @@ def _recheck_live_events(club, college, raw_medias, live, extractor, local_now, 
             )
         if plan is None:
             diff = edit_changes(event, details)
-            if diff:
-                plan = ChangePlan(CHANGED, [event], diff.get("start_time"), None, diff.get("location"))
+            food_gone = bool(event.is_free_food) and says_food_gone(post["caption"]) and not details["has_free_food"]
+            if diff or food_gone:
+                plan = ChangePlan(
+                    CHANGED, _with_group([event]), diff.get("start_time"), None, diff.get("location"),
+                    food_gone=food_gone,
+                )
         if plan is not None:
             _run_plan(plan, club, post["post_url"], local_now, mode, counts, "caption edited")
     db.session.commit()
@@ -478,6 +516,7 @@ def process_club_posts(
             checkpoint = _save_checkpoint(checkpoint, club.id, now, post["post_id"], posted_at)
             db.session.commit()
             continue
+        said_place = details["location"]
         details = _with_flyer(post, details, club, college, posted_at, read_flyer, flyer_counts)
         form_url = details.get("google_form_url") or find_google_form_url(post["caption"])
 
@@ -503,6 +542,11 @@ def process_club_posts(
                 if mode == "live":
                     clear_flag(original)
                     reinstate(original, details.get("change"), post["caption"])
+                # a reminder that names another room is how most clubs announce a room change
+                new_place = edit_changes(original, {"location": said_place}).get("location")
+                if mode != "off" and new_place:
+                    plan = ChangePlan(CHANGED, _with_group([original]), location=new_place)
+                    _run_plan(plan, club, post["post_url"], local_now, mode, change_counts, "reminder")
                 duplicate_events += 1
             else:
                 event = Event(

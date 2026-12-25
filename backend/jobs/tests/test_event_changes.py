@@ -31,7 +31,8 @@ LATER_NIGHT = datetime(2026, 12, 5, 19, 0)
 def event(title="Cultural Night", club_id=1, start=NIGHT, end=None, location="HW 416", group_key=None, status=ACTIVE):
     return SimpleNamespace(
         title=title, club_id=club_id, start_time=start, end_time=end, location=location, group_key=group_key,
-        status=status, status_note=None, previous_values=None,
+        status=status, status_note=None, previous_values=None, is_free_food=False,
+        source_url="https://www.instagram.com/p/first/",
     )
 
 
@@ -110,7 +111,9 @@ def test_nothing_to_do_without_a_signal_or_an_event():
 
 def test_one_club_cannot_cancel_a_shared_event():
     assert plan_change(2, "cancelled", "cancelled", [event(club_id=1)]).status == NEEDS_CONFIRMATION
-    assert plan_change(1, "cancelled", "cancelled", [event(group_key="7")]).status == NEEDS_CONFIRMATION
+    mine, theirs = event(club_id=1, group_key="7"), event(club_id=2, group_key="7")
+    apply_plan(plan_change(1, "cancelled", "cancelled", [mine, theirs]), club_id=1)
+    assert (mine.status, theirs.status) == (CANCELLED, NEEDS_CONFIRMATION)
 
 
 def test_a_move_needs_the_new_time_or_place():
@@ -142,6 +145,7 @@ def test_a_move_keeps_the_length_and_remembers_the_old_values():
     assert target.status == CHANGED
     assert json.loads(target.previous_values) == {
         "start_time": NIGHT.isoformat(), "end_time": (NIGHT + timedelta(hours=2)).isoformat(), "location": "HW 416",
+        "food": False, "by": "",
     }
 
 
