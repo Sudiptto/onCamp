@@ -31,7 +31,7 @@ against misleading images or prompt injection.
 
 Flyer tests: `python -m pytest jobs/tests/test_flyer.py -v` runs offline. `FLYER_LIVE_TESTS=1 python -m pytest jobs/tests/test_flyer_live.py -v -s` calls each configured provider (add `FLYER_LIVE_IMAGE=path` to try a real flyer).
 
-Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Processed posts and events are deduplicated, but edits to already processed captions are not revisited.
+Remaining gaps: Events announced and held between sweeps, inactive clubs that post before their 180-day recheck, and events whose details appear only in video frames or past the third carousel slide can be missed. Each club is only checked every 3 days, so a change made right before an event can also be missed. The site tells people to verify with the club's Instagram page.
 
 ## Combining posts about the same event
 

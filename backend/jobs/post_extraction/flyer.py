@@ -246,9 +246,10 @@ def parse_flyer_response(content: str) -> dict[str, Any]:
     data = load_json_object(content)
     if not isinstance(data.get("is_flyer"), bool):
         raise ExtractionError("flyer response must include a boolean is_flyer")
-    if not data["is_flyer"]:
-        return {"is_flyer": False, **clean_extraction({"is_event": False})}
-    return {"is_flyer": True, **clean_extraction(data)}
+    fields = clean_extraction(data if data["is_flyer"] else {"is_event": False})
+    # a poster can't cancel or move anything, "change" only means something for a caption
+    fields.pop("change")
+    return {"is_flyer": data["is_flyer"], **fields}
 
 
 def _make_client(provider: VisionProvider) -> Any:

@@ -1,3 +1,4 @@
+import { eventNotice } from '../eventStatus.js'
 import { hostLabel, whenLabel } from '../filters.js'
 import ClubMark from './ClubMark'
 
@@ -5,10 +6,17 @@ import ClubMark from './ClubMark'
 // It sits next to the tile and not inside it, because a button can't hold another button.
 export default function EventTile({ event, now, onOpen, saved = false, onToggleSave }) {
   const when = whenLabel(event, now)
-  const soon = when.startsWith('Starting') || when === 'Happening now'
-  const canSave = Boolean(onToggleSave) && event.id != null
+  const notice = eventNotice(event)
+  const cancelled = notice?.status === 'cancelled'
+  const soon = !cancelled && (when.startsWith('Starting') || when === 'Happening now')
+  // a cancelled event can't be newly saved, but one that was saved can still be removed
+  const canSave = Boolean(onToggleSave) && event.id != null && (!cancelled || saved)
   const body = (
-    <button type="button" className={canSave ? 'tile has-save' : 'tile'} onClick={() => onOpen(event)}>
+    <button
+      type="button"
+      className={['tile', cancelled && 'is-cancelled', canSave && 'has-save'].filter(Boolean).join(' ')}
+      onClick={() => onOpen(event)}
+    >
       <span className="tile-head">
         <ClubMark name={event.club_name} src={event.club_pfp} />
         <span className="tile-club">
@@ -16,6 +24,7 @@ export default function EventTile({ event, now, onOpen, saved = false, onToggleS
           <span className={soon ? 'tile-when is-soon' : 'tile-when'}>{when}</span>
         </span>
         {event.free_food && <span className="food-pill">Free food</span>}
+        {notice && <span className={`status-pill is-${notice.tone}`}>{notice.label}</span>}
       </span>
       <strong className="tile-title">{event.event_name}</strong>
       <span className="tile-where">{event.location || 'Location not specified'}</span>

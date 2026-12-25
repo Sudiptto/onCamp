@@ -73,6 +73,7 @@ def test_signed_out_visitors_receive_database_events_and_week_limit(client, even
         "event_link": None, "free_food": True, "date": "2026-10-28", "start_time": "18:00",
         "end_time": "20:00", "start_datetime": "2026-10-28T18:00:00",
         "location": "Room 1", "post_link": "https://instagram.com/p/one/",
+        "status": "active", "status_note": None,
     }
 
 

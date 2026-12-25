@@ -22,6 +22,10 @@ _FORM_URL = re.compile(
 )
 
 
+# what a post can do to an event the club already announced (same list as AI_CHANGES in event_changes.py)
+_CHANGES = {"cancelled", "rescheduled", "location_changed"}
+
+
 class ExtractionError(RuntimeError):
     """The AI call failed or returned something unusable."""
 
@@ -79,6 +83,7 @@ def clean_extraction(data: dict[str, Any]) -> dict[str, Any]:
         "end_time": end_time,
         "location": _clean_text(data.get("location"), 255),
         "has_free_food": data.get("has_free_food") is True,
+        "change": data["change"] if data.get("change") in _CHANGES else "none",
     }
 
 

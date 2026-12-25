@@ -29,6 +29,18 @@ class Event(db.Model):
     # Shared by posts about the same event (co-hosts each posting it). Set to the first post's id. Null = on its own.
     group_key = db.Column(db.String(255), nullable=True, index=True)
     created_at = db.Column(db.DateTime, server_default=db.func.now())
+    # active, needs_confirmation, changed or cancelled. See app/services/event_changes.py.
+    status = db.Column(db.String(20), nullable=False, default="active", server_default="active")
+    # what the site shows next to the event when it isn't plain active
+    status_note = db.Column(db.Text, nullable=True)
+    # json of what the event said before the last change, so a wrong update can be put back by hand
+    previous_values = db.Column(db.Text, nullable=True)
+    # fingerprint of the caption when we last read it, so an edit shows up without calling the AI
+    caption_hash = db.Column(db.String(64), nullable=True)
+    # when the source post was published (naive UTC), to know if it should still be on the club's page
+    posted_at = db.Column(db.DateTime, nullable=True)
+    # scans in a row where the source post was missing from the club's page
+    missed_checks = db.Column(db.Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (
         # A reminder post ("Intro to Git is tomorrow!") is a new post_id, so post_id alone
@@ -104,4 +116,6 @@ class Event(db.Model):
             "is_free_food": self.is_free_food,
             "google_form_url": self.google_form_url,
             "source_url": self.source_url,
+            "status": self.status or "active",
+            "status_note": self.status_note,
         }

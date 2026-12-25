@@ -49,12 +49,24 @@ so the recent calendar cannot display those missed events.
     "end_time": null,
     "start_datetime": "2026-10-07T17:00:00",
     "location": "Hunter North 1001",
-    "post_link": "https://www.instagram.com/p/example/"
+    "post_link": "https://www.instagram.com/p/example/",
+    "status": "active",
+    "status_note": null
   }],
   "limited": false,
   "locked_count": 0
 }
 ```
+
+`status` is `active`, `needs_confirmation`, `changed` or `cancelled`. Anything but
+`active` comes with a `status_note` that points users at the club's post, and
+`post_link` is where they can check. A cancelled event is still returned so saves
+don't vanish, with `free_food` forced to `false`, but it is left out of the signed-out
+teaser and the stats count. A `changed` note lists the old and new details, for example
+"This event has changed. Date: Fri, Dec 4 → Sat, Dec 5." On a combined card (co-hosts), any
+host's post can change it, but it is `cancelled` only when every host says so. One club
+cancelling gives `needs_confirmation`. Events only change
+status when `EVENT_CHANGE_MODE=live`, see `.env.example`.
 
 `id` is the integer primary key of an upcoming `events` row. Save and unsave
 send that number to `/api/saved-events`. It is `null` once the event has moved

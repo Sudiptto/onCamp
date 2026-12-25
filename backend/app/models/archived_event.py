@@ -21,3 +21,5 @@ class ArchivedEvent(db.Model):
     group_key = db.Column(db.String(255), nullable=True, index=True)
     created_at = db.Column(db.DateTime, nullable=True)  # when it was first added to events
     archived_at = db.Column(db.DateTime, nullable=False)  # naive UTC
+    # so an event that was cancelled doesn't look like one that happened
+    status = db.Column(db.String(20), nullable=False, default="active", server_default="active")
